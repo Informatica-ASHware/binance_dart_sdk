@@ -1,4 +1,4 @@
-## 0.1.2
+## 0.1.2+1
 
 - **fix(http): sign `USER_DATA` endpoints.** `DefaultBinanceHttpClient` now appends
   `timestamp` and a `signature` to any request whose `securityType` is

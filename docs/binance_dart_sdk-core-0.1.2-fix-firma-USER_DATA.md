@@ -1,7 +1,8 @@
 # Fix: firmar `USER_DATA`, reclasificar el listenKey como `USER_STREAM` y desbloquear el release
 
-**Paquete:** `ash_binance_api_core` · **Versión:** `0.1.1+3 → 0.1.2` · **Fecha:** 2026-07-11
-**Alcance:** el core, más un ajuste de la config `melos:` del `pubspec.yaml` raíz para que la publicación no aborte. `spot`/`margin`/`futures` **no se tocan** y toman la corrección por resolución normal (`^0.1.1+3` ya admite `0.1.2`).
+**Paquete:** `ash_binance_api_core` · **Publicado:** `0.1.2+1` (desde `0.1.1+3`) · **Fecha:** 2026-07-11
+**Estado:** ✅ Publicado en pub.dev. El paquete `0.1.2+1` contiene el fix (verificado sobre el archivo descargado). Consumidores con `^0.1.1+3` resuelven a `0.1.2+1`.
+**Alcance:** el core, más un ajuste de la config `melos:` del `pubspec.yaml` raíz. `spot`/`margin`/`futures` **no se tocan** y toman la corrección por resolución normal.
 
 Validado con Dart 3.12.2 y Melos 7.8.2.
 
@@ -17,29 +18,27 @@ Validado con Dart 3.12.2 y Melos 7.8.2.
 
 `stop()` usaba `POST` para "cerrar" el listenKey, pero en Binance el cierre es `DELETE`; así, la llave vivía hasta expirar (~60 min). Se incluye el cambio a `HttpMethod.delete` porque es el mismo bloque ya reclasificado a `userStream`, ningún test previo fijaba `POST` y el bump `0.1.2` cubre correcciones de comportamiento.
 
-## Publicación: por qué falló `pkg:release:core:patch` y cómo publicar
+## Publicación: qué pasó y qué quedó publicado
 
-El release falló por **dos problemas del tooling, ajenos al código** (ambos reproducidos con Melos 7.8.2):
+Se publicó `ash_binance_api_core 0.1.2+1` en pub.dev con el fix. Dos apuntes sobre el proceso (ambos reproducidos con Melos 7.8.2):
 
-1. **Crash del changelog.** La config `melos:` del `pubspec.yaml` raíz declara `command.version.includeCommitId: true` pero **no define `repository:`**. Al escribir el changelog de una versión con commits, Melos ejecuta `repository!.commitUrl(commit.id)`; con `repository` en null aborta con `Null check operator used on a null value` (`changelog.dart:181`). **Fix incluido en esta entrega:** se agregó `repository:` a la config `melos:` del pubspec raíz. Con eso, `melos version` termina con `Versioning successful`.
+1. **`melos version … patch` no hace un patch semántico.** Hace un incremento de *build* (`0.1.1+3 → 0.1.1+4`, y sobre `0.1.2` → `0.1.2+1`). Ese es el origen del historial `+1/+2/+3` del paquete. El intento inicial con `pkg:release:core:patch` escribió `0.1.2+1` en el pubspec (el bump precede a la generación del changelog) y luego crasheaba; al publicar después, se subió `0.1.2+1`. Es equivalente a `0.1.2` (build metadata) y supera a `0.1.1+3`, así que **el fix llega igual** a los consumidores. `0.1.2+1` además encaja con el esquema `+N` propio del repo.
 
-2. **`melos version … patch` no hace un patch semántico.** Hace un incremento de *build* (`0.1.1+3 → 0.1.1+4`, y sobre `0.1.2` daría `0.1.2+1`). Ese es el origen del historial `+1/+2/+3`: el script nunca subió a `0.1.2`. El `0.1.2` que pide el encargo se fija **manualmente** (ya está en el pubspec) y la publicación se hace **saltándose `melos version`**.
+2. **El crash del changelog (ya resuelto).** La config `melos:` del pubspec raíz tenía `includeCommitId: true` sin `repository:`; Melos hacía `repository!.commitUrl(...)` sobre null (`changelog.dart:181`). **Fix incluido:** se agregó `repository:` a la config `melos:`. Con eso `melos version` termina `Versioning successful`.
 
-**Publicar 0.1.2 ahora** (verificado en dry-run: valida solo `core` 0.1.2 con 0 warnings; `spot`/`margin`/`futures` se saltan por estar ya publicados):
-
-```sh
-melos publish --no-dry-run --no-published --yes
-```
-
-Equivalente directo, solo el core:
+**Limpieza recomendada del repo (no urgente; el fix ya está vivo):**
 
 ```sh
-cd packages/ash_binance_api_core && dart pub publish
+# Confirmar el estado que se publicó y dejar git limpio:
+git add -A
+git commit -m "chore(release): ash_binance_api_core 0.1.2+1"
+git tag ash_binance_api_core-v0.1.2+1
+git push --follow-tags
 ```
 
-Opcional, etiqueta de repo: `git tag ash_binance_api_core-v0.1.2 && git push --tags`.
+No republicar: pub.dev no permite re-subir `0.1.2+1`, y un `0.1.2` sería una versión menor e inútil. Para futuros patches limpios, fijar la versión a mano + `melos publish` (evitar `pkg:release:*`, que hace build-bumps).
 
-> No usar `melos run pkg:release:core:patch` para esta publicación: aun con el `repository:` arreglado, haría `0.1.2 → 0.1.2+1` y agregaría una entrada de changelog duplicada sobre la manual. El `repository:` agregado es para que esos scripts no **crasheen** a futuro; para patches limpios, seguir fijando la versión a mano + `melos publish`.
+> El paquete publicado trae `CHANGELOG` con encabezado `## 0.1.2` (era lo que había al publicar); localmente ya se reconcilió a `## 0.1.2+1`. Es cosmético y no afecta el consumo.
 
 ## Verificación
 
@@ -51,7 +50,8 @@ Opcional, etiqueta de repo: `git tag ash_binance_api_core-v0.1.2 && git push --t
 | `dart doc --dry-run` (core) | 0 warnings, 0 errors |
 | `scripts/check_integrity.py` | `[OK] Integridad verificada` |
 | `melos version` con `repository:` | `Versioning successful` (sin crash) |
-| `melos publish --no-published` (dry-run) | `core` 0.1.2, 0 warnings, SUCCESS |
+| `melos publish --no-published` (dry-run) | `core`, 0 warnings, SUCCESS |
+| Paquete publicado en pub.dev (`0.1.2+1`) | contiene el fix (verificado sobre el archivo) |
 
 **Tests nuevos.** `client_test.dart`: `userData` con `timestamp`+`signature`; `userStream` con `X-MBX-APIKEY` y **sin** firma; `public` sin firma. `user_data_test.dart`: el ciclo del listenKey emite `userStream` con verbos `POST`/`PUT`/`DELETE`.
 
@@ -65,7 +65,7 @@ Opcional, etiqueta de repo: `git tag ash_binance_api_core-v0.1.2 && git push --t
 - [x] Decisión explícita sobre el §4: **entra** (stop con DELETE).
 - [x] Vía de publicación desbloqueada (config `melos:` + `melos publish`).
 - [ ] (Opcional) humo real 4/4 con `binance_key_check` — requiere llave HMAC.
-- [ ] `ash_binance_api_core` 0.1.2 publicado en pub.dev — paso manual (comando arriba).
+- [x] `ash_binance_api_core` publicado en pub.dev (**`0.1.2+1`**).
 
 ## Nota sobre `dart format` (deriva preexistente, ajena a este fix)
 
@@ -81,7 +81,7 @@ unzip -o binance_dart_sdk-core-0.1.2-fix-firma-USER_DATA.zip -d /ruta/al/repo
 
 ## Después, en MoonCry (fuera de este encargo)
 
-Publicado el core 0.1.2: subir el constraint en `mobile/pubspec.yaml`, retirar `mobile/lib/services/binance_signing_client.dart`, su test y el wiring en `binance_repository.dart`. Anotado en `docs/MoonCry-Binance-Plan.md` §10.
+Con el core `0.1.2+1` publicado: en `mobile/pubspec.yaml` el constraint `^0.1.1+3` ya resuelve a `0.1.2+1` (basta `dart pub upgrade ash_binance_api_core`; opcional subirlo a `^0.1.2+1`). Luego retirar `mobile/lib/services/binance_signing_client.dart`, su test y el wiring en `binance_repository.dart`. Anotado en `docs/MoonCry-Binance-Plan.md` §10.
 
 ## Observaciones menores (no bloqueantes)
 
