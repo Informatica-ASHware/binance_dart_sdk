@@ -31,6 +31,10 @@ dev_dependencies:
 
 melos:
   name: binance_dart_sdk
+  # Requerido por `melos version`/`pkg:release:*`: sin esto, al generar el
+  # changelog con `includeCommitId: true` Melos hace `repository!.commitUrl(...)`
+  # sobre null y aborta (changelog.dart:181). Debe apuntar al repo real.
+  repository: https://github.com/Informatica-ASHware/binance_dart_sdk
 
   packages:
     - packages/*
