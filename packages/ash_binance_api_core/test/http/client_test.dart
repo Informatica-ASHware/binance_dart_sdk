@@ -192,6 +192,91 @@ void main() {
       expect(result.isSuccess, isTrue);
     });
 
+    test('userData request is signed with timestamp and signature', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.queryParameters, contains('timestamp'));
+        expect(request.url.queryParameters, contains('signature'));
+        expect(request.headers['X-MBX-APIKEY'], 'test-api-key');
+        return http.Response(json.encode({'result': 'ok'}), 200);
+      });
+
+      final credentials = HmacCredentials(
+        apiKey: 'test-api-key',
+        apiSecret: SecureByteBuffer(
+          Uint8List.fromList(utf8.encode('test-secret')),
+        ),
+      );
+
+      final client = DefaultBinanceHttpClient(
+        environment: BinanceEnvironment.mainnet,
+        httpClient: mockClient,
+        credentials: credentials,
+        signer: HmacRequestSigner(credentials),
+      );
+
+      final result = await client.send(
+        const BinanceRequest(
+          method: HttpMethod.get,
+          path: '/fapi/v2/account',
+          securityType: BinanceSecurityType.userData,
+        ),
+      );
+
+      expect(result.isSuccess, isTrue);
+    });
+
+    test('userStream request sends API key without signature', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.queryParameters, isNot(contains('timestamp')));
+        expect(request.url.queryParameters, isNot(contains('signature')));
+        expect(request.headers['X-MBX-APIKEY'], 'test-api-key');
+        return http.Response(json.encode({'listenKey': 'abc123'}), 200);
+      });
+
+      final credentials = HmacCredentials(
+        apiKey: 'test-api-key',
+        apiSecret: SecureByteBuffer(
+          Uint8List.fromList(utf8.encode('test-secret')),
+        ),
+      );
+
+      final client = DefaultBinanceHttpClient(
+        environment: BinanceEnvironment.mainnet,
+        httpClient: mockClient,
+        credentials: credentials,
+        signer: HmacRequestSigner(credentials),
+      );
+
+      final result = await client.send(
+        const BinanceRequest(
+          method: HttpMethod.post,
+          path: '/fapi/v1/listenKey',
+          securityType: BinanceSecurityType.userStream,
+        ),
+      );
+
+      expect(result.isSuccess, isTrue);
+    });
+
+    test('public request has neither timestamp nor signature', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.queryParameters, isNot(contains('timestamp')));
+        expect(request.url.queryParameters, isNot(contains('signature')));
+        return http.Response(json.encode({'pong': true}), 200);
+      });
+
+      final client = DefaultBinanceHttpClient(
+        environment: BinanceEnvironment.mainnet,
+        httpClient: mockClient,
+      );
+
+      final result = await client.send(
+        const BinanceRequest(method: HttpMethod.get, path: '/api/v3/ping'),
+      );
+
+      expect(result.isSuccess, isTrue);
+    });
+
     test('handles API error response', () async {
       final mockClient = MockClient((request) async {
         return http.Response(

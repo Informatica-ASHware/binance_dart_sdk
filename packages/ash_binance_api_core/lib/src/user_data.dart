@@ -652,7 +652,8 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
       BinanceRequest(
         method: HttpMethod.post,
         path: path,
-        securityType: BinanceSecurityType.userData,
+        // listenKey creation is USER_STREAM: API key only, no signature.
+        securityType: BinanceSecurityType.userStream,
       ),
     );
 
@@ -680,7 +681,8 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
           method: HttpMethod.put,
           path: path,
           queryParams: {'listenKey': _listenKey!},
-          securityType: BinanceSecurityType.userData,
+          // listenKey keep-alive is USER_STREAM: API key only, no signature.
+          securityType: BinanceSecurityType.userStream,
         ),
       );
     });
@@ -838,10 +840,14 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
         unawaited(
           _httpClient.send(
             BinanceRequest(
-              method: HttpMethod.post,
+              // Closing a listenKey is DELETE on Binance; POST creates/renews
+              // it, so the previous POST never actually closed the stream and
+              // the key lingered until it expired (~60 min).
+              method: HttpMethod.delete,
               path: path,
               queryParams: {'listenKey': _listenKey!},
-              securityType: BinanceSecurityType.userData,
+              // listenKey teardown is USER_STREAM: API key only, no signature.
+              securityType: BinanceSecurityType.userStream,
             ),
           ),
         );

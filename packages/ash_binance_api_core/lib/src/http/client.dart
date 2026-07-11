@@ -181,13 +181,32 @@ class DefaultBinanceHttpClient implements BinanceHttpClient {
     }
   }
 
+  /// Whether [securityType] requires an appended `timestamp` and signature.
+  ///
+  /// Binance marks both `TRADE` ([SignedSecurityType]) and `USER_DATA`
+  /// ([UserDataSecurityType]) endpoints as *SIGNED*, so the transport signs
+  /// them identically. `PUBLIC`, `MARKET_DATA` and `USER_STREAM` (e.g. the
+  /// listenKey lifecycle) are sent unsigned — with the `X-MBX-APIKEY` header
+  /// when credentials are present, but without a signature. The switch is
+  /// exhaustive over the sealed [BinanceSecurityType], so any new security type
+  /// must be classified here before the code compiles.
+  static bool _requiresSignature(BinanceSecurityType securityType) {
+    return switch (securityType) {
+      SignedSecurityType() => true,
+      UserDataSecurityType() => true,
+      PublicSecurityType() => false,
+      MarketDataSecurityType() => false,
+      UserStreamSecurityType() => false,
+    };
+  }
+
   Future<http.Response> _sendInternal(BinanceRequest request) async {
     final baseUrl = _getBaseUrl(request);
     var uri = Uri.parse('$baseUrl${request.path}');
 
     final queryParams = Map<String, String>.from(request.queryParams);
 
-    if (request.securityType is SignedSecurityType) {
+    if (_requiresSignature(request.securityType)) {
       final s = signer;
       if (s == null) {
         throw Exception('RequestSigner is required for signed requests');

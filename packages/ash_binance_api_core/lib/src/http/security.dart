@@ -14,7 +14,13 @@ sealed class BinanceSecurityType {
   /// Endpoint requires an API key and a signature.
   static const signed = SignedSecurityType();
 
-  /// Endpoint requires an API key but no signature (e.g., USER_DATA).
+  /// Endpoint requires an API key and a signature (e.g., USER_DATA).
+  ///
+  /// Binance `USER_DATA` endpoints are *SIGNED*: they require an HMAC/RSA/Ed25519
+  /// signature over the canonical query string plus a mandatory `timestamp`
+  /// parameter. This type is treated identically to [SignedSecurityType] by the
+  /// transport layer; it exists only to keep the endpoint taxonomy aligned with
+  /// Binance's own documentation.
   static const userData = UserDataSecurityType();
 
   /// Endpoint requires an API key but no signature (e.g., MARKET_DATA).
@@ -36,7 +42,12 @@ final class SignedSecurityType extends BinanceSecurityType {
   const SignedSecurityType();
 }
 
-/// User Data security type.
+/// User Data security type (`USER_DATA`).
+///
+/// Binance classifies these endpoints as *SIGNED*: an API key plus a signature
+/// over the canonical query string and a mandatory `timestamp` are required.
+/// The transport layer signs [UserDataSecurityType] exactly like
+/// [SignedSecurityType].
 final class UserDataSecurityType extends BinanceSecurityType {
   /// Creates a [UserDataSecurityType].
   const UserDataSecurityType();

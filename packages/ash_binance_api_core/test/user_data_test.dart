@@ -200,5 +200,84 @@ void main() {
       final accountUpdate = event as AccountUpdate;
       expect(accountUpdate.updateTime.millisecondsSinceEpoch, 123456789);
     });
+
+    test('start() obtains listenKey as USER_STREAM (unsigned)', () async {
+      when(() => httpClient.send(any())).thenAnswer(
+        (_) async => const Result.success({'listenKey': 'test-listen-key'}),
+      );
+      when(
+        () => streamClient.subscribe('test-listen-key'),
+      ).thenAnswer((_) => const Stream.empty());
+
+      await feed.start();
+
+      verify(
+        () => httpClient.send(
+          any(
+            that: isA<BinanceRequest>()
+                .having((r) => r.method, 'method', HttpMethod.post)
+                .having(
+                  (r) => r.securityType,
+                  'securityType',
+                  BinanceSecurityType.userStream,
+                ),
+          ),
+        ),
+      ).called(1);
+    });
+
+    test('keep-alive refreshes listenKey as USER_STREAM (PUT)', () async {
+      when(() => httpClient.send(any())).thenAnswer(
+        (_) async => const Result.success({'listenKey': 'test-listen-key'}),
+      );
+      when(
+        () => streamClient.subscribe('test-listen-key'),
+      ).thenAnswer((_) => const Stream.empty());
+
+      await feed.start();
+      // keepAliveInterval is 100ms in setUp; wait for at least one tick.
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await feed.stop();
+
+      verify(
+        () => httpClient.send(
+          any(
+            that: isA<BinanceRequest>()
+                .having((r) => r.method, 'method', HttpMethod.put)
+                .having(
+                  (r) => r.securityType,
+                  'securityType',
+                  BinanceSecurityType.userStream,
+                ),
+          ),
+        ),
+      ).called(greaterThanOrEqualTo(1));
+    });
+
+    test('stop() closes listenKey with DELETE as USER_STREAM', () async {
+      when(() => httpClient.send(any())).thenAnswer(
+        (_) async => const Result.success({'listenKey': 'test-listen-key'}),
+      );
+      when(
+        () => streamClient.subscribe('test-listen-key'),
+      ).thenAnswer((_) => const Stream.empty());
+
+      await feed.start();
+      await feed.stop();
+
+      verify(
+        () => httpClient.send(
+          any(
+            that: isA<BinanceRequest>()
+                .having((r) => r.method, 'method', HttpMethod.delete)
+                .having(
+                  (r) => r.securityType,
+                  'securityType',
+                  BinanceSecurityType.userStream,
+                ),
+          ),
+        ),
+      ).called(1);
+    });
   });
 }
