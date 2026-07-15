@@ -9,32 +9,118 @@ class MockWebSocketStreamClient extends Mock implements WebSocketStreamClient {}
 
 void main() {
   group('Models', () {
-    test('FuturesPosition.fromJson', () {
-      final json = {
-        'symbol': 'BTCUSDT',
+    // Verbatim payload from the Binance docs for GET /fapi/v2/positionRisk
+    // (one-way position mode). The endpoint reports `unRealizedProfit` with a
+    // capital R and omits the margin breakdown entirely.
+    Map<String, dynamic> positionRiskOneWay() => {
+          'entryPrice': '0.00000',
+          'breakEvenPrice': '0.0',
+          'marginType': 'isolated',
+          'isAutoAddMargin': 'false',
+          'isolatedMargin': '0.00000000',
+          'leverage': '10',
+          'liquidationPrice': '0',
+          'markPrice': '6679.50671178',
+          'maxNotionalValue': '20000000',
+          'positionAmt': '0.000',
+          'notional': '0',
+          'isolatedWallet': '0',
+          'symbol': 'BTCUSDT',
+          'unRealizedProfit': '0.00000000',
+          'positionSide': 'BOTH',
+          'updateTime': 0,
+        };
+
+    // Verbatim payload from the Binance docs for GET /fapi/v2/positionRisk
+    // (hedge position mode), which reports cross margin as "cross".
+    Map<String, dynamic> positionRiskHedge() => {
+          'symbol': 'BTCUSDT',
+          'positionAmt': '0.001',
+          'entryPrice': '22185.2',
+          'breakEvenPrice': '0.0',
+          'markPrice': '21123.05052574',
+          'unRealizedProfit': '-1.06214947',
+          'liquidationPrice': '19731.45529116',
+          'leverage': '4',
+          'maxNotionalValue': '100000000',
+          'marginType': 'cross',
+          'isolatedMargin': '0.00000000',
+          'isAutoAddMargin': 'false',
+          'positionSide': 'LONG',
+          'notional': '21.12305052',
+          'isolatedWallet': '0',
+          'updateTime': 1655217461579,
+        };
+
+    test('FuturesPosition.fromJson parses /fapi/v2/positionRisk (one-way)', () {
+      // Regression: this payload has no `initialMargin`, which used to throw
+      // "type 'Null' is not a subtype of type 'String' in type cast".
+      final position = FuturesPosition.fromJson(positionRiskOneWay());
+
+      expect(position.symbol.value, 'BTCUSDT');
+      expect(position.positionSide, PositionSide.both);
+      expect(position.marginType, MarginType.isolated);
+      expect(position.isolated, isTrue);
+      expect(position.leverage, 10);
+      expect(position.markPrice.toString(), '6679.50671178');
+      expect(position.unrealizedProfit, Decimal.zero);
+      expect(position.maxNotional.toString(), '20000000');
+      expect(position.breakEvenPrice, Decimal.zero);
+      expect(position.isAutoAddMargin, isFalse);
+      // Not reported by this endpoint: null, not a fabricated zero.
+      expect(position.initialMargin, isNull);
+      expect(position.maintMargin, isNull);
+      expect(position.positionInitialMargin, isNull);
+      expect(position.openOrderInitialMargin, isNull);
+    });
+
+    test('FuturesPosition.fromJson parses /fapi/v2/positionRisk (hedge)', () {
+      final position = FuturesPosition.fromJson(positionRiskHedge());
+
+      expect(position.positionSide, PositionSide.long);
+      expect(position.marginType, MarginType.cross);
+      expect(position.isolated, isFalse);
+      expect(position.unrealizedProfit.toString(), '-1.06214947');
+      expect(position.notional.toString(), '21.12305052');
+      expect(
+        position.updateTime.millisecondsSinceEpoch,
+        1655217461579,
+      );
+    });
+
+    test('FuturesPosition.fromJson accepts account-style payloads', () {
+      // Account payloads spell it `unrealizedProfit` and carry `isolated`.
+      final position = FuturesPosition.fromJson({
+        ...positionRiskOneWay(),
+        'unRealizedProfit': null,
+        'unrealizedProfit': '1.2',
+        'marginType': null,
+        'isolated': true,
         'initialMargin': '10.5',
         'maintMargin': '5.2',
-        'unrealizedProfit': '1.2',
         'positionInitialMargin': '10.5',
         'openOrderInitialMargin': '0.0',
-        'leverage': '20',
-        'isolated': true,
-        'entryPrice': '50000',
-        'markPrice': '50100',
-        'liquidationPrice': '45000',
-        'maxNotionalValue': '1000000',
-        'positionSide': 'LONG',
-        'positionAmt': '0.1',
-        'notional': '5010',
-        'isolatedWallet': '100',
-        'updateTime': 123456789,
-        'marginType': 'isolated',
-        'isolatedMargin': '100',
-      };
-      final position = FuturesPosition.fromJson(json);
-      expect(position.symbol.value, 'BTCUSDT');
-      expect(position.positionSide, PositionSide.long);
-      expect(position.marginType, MarginType.isolated);
+      });
+
+      expect(position.unrealizedProfit.toString(), '1.2');
+      expect(position.isolated, isTrue);
+      expect(position.initialMargin.toString(), '10.5');
+      expect(position.maintMargin.toString(), '5.2');
+    });
+
+    test('FuturesPosition.fromJson names the missing required field', () {
+      final json = positionRiskOneWay()..remove('markPrice');
+
+      expect(
+        () => FuturesPosition.fromJson(json),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('markPrice'),
+          ),
+        ),
+      );
     });
 
     test('FundingRate.fromJson', () {
@@ -76,6 +162,26 @@ void main() {
       expect(income.tranId, '123');
     });
 
+    test('Income.fromJson parses a real /fapi/v1/income payload', () {
+      // Verbatim payload from the Binance docs: a TRANSFER entry carries an
+      // empty `symbol` and `tradeId`, and `tranId` arrives as a number.
+      final income = Income.fromJson({
+        'symbol': '',
+        'incomeType': 'TRANSFER',
+        'income': '-0.37500000',
+        'asset': 'USDT',
+        'info': 'TRANSFER',
+        'time': 1570608000000,
+        'tranId': 9689322392,
+        'tradeId': '',
+      });
+
+      expect(income.symbol.value, '');
+      expect(income.incomeType, 'TRANSFER');
+      expect(income.income.toString(), '-0.375');
+      expect(income.tranId, '9689322392');
+    });
+
     test('FuturesOrder.fromJson', () {
       final json = {
         'symbol': 'BTCUSDT',
@@ -97,6 +203,103 @@ void main() {
       final order = FuturesOrder.fromJson(json);
       expect(order.workingType, WorkingType.markPrice);
       expect(order.status, 'PARTIALLY_FILLED');
+      expect(order.time?.millisecondsSinceEpoch, 123456789);
+    });
+
+    test('FuturesOrder.fromJson parses a POST /fapi/v1/order response', () {
+      // Verbatim payload from the Binance docs for New Order. Placement
+      // responses carry no `time`, which used to throw
+      // "type 'Null' is not a subtype of type 'int' in type cast".
+      final order = FuturesOrder.fromJson({
+        'clientOrderId': 'testOrder',
+        'cumQty': '0',
+        'cumQuote': '0',
+        'executedQty': '0',
+        'orderId': 22542179,
+        'avgPrice': '0.00000',
+        'origQty': '10',
+        'price': '0',
+        'reduceOnly': false,
+        'side': 'BUY',
+        'positionSide': 'SHORT',
+        'status': 'NEW',
+        'stopPrice': '0',
+        'closePosition': false,
+        'symbol': 'BTCUSDT',
+        'timeInForce': 'GTD',
+        'type': 'LIMIT',
+        'origType': 'LIMIT',
+        'updateTime': 1566818724722,
+        'workingType': 'CONTRACT_PRICE',
+        'priceProtect': false,
+        'priceMatch': 'NONE',
+        'selfTradePreventionMode': 'NONE',
+        'goodTillDate': 1693207680000,
+      });
+
+      expect(order.orderId, 22542179);
+      expect(order.status, 'NEW');
+      expect(order.positionSide, PositionSide.short);
+      // Not reported by the placement response.
+      expect(order.time, isNull);
+      expect(order.updateTime.millisecondsSinceEpoch, 1566818724722);
+    });
+
+    test('FuturesOrder.fromJson parses a DELETE /fapi/v1/order response', () {
+      // Verbatim payload from the Binance docs for Cancel Order: also no
+      // `time`.
+      final order = FuturesOrder.fromJson({
+        'clientOrderId': 'myOrder1',
+        'cumQty': '0',
+        'cumQuote': '0',
+        'executedQty': '0',
+        'orderId': 283194212,
+        'origQty': '11',
+        'origType': 'TRAILING_STOP_MARKET',
+        'price': '0',
+        'avgPrice': '0.00',
+        'reduceOnly': false,
+        'side': 'BUY',
+        'positionSide': 'SHORT',
+        'status': 'CANCELED',
+        'stopPrice': '9300',
+        'closePosition': false,
+        'symbol': 'BTCUSDT',
+        'timeInForce': 'GTC',
+        'type': 'TRAILING_STOP_MARKET',
+        'activatePrice': '9020',
+        'priceRate': '0.3',
+        'updateTime': 1571110484038,
+        'workingType': 'CONTRACT_PRICE',
+        'priceProtect': false,
+      });
+
+      expect(order.status, 'CANCELED');
+      expect(order.time, isNull);
+      expect(order.activatePrice?.toString(), '9020');
+    });
+
+    test('FuturesOrder.fromJson tolerates an unknown positionSide', () {
+      final order = FuturesOrder.fromJson({
+        'symbol': 'BTCUSDT',
+        'orderId': 1,
+        'clientOrderId': 'abc',
+        'price': '50000',
+        'origQty': '1',
+        'executedQty': '0',
+        'cumQuote': '0',
+        'status': 'NEW',
+        'timeInForce': 'GTC',
+        'type': 'LIMIT',
+        'side': 'BUY',
+        'stopPrice': '0',
+        'workingType': 'MARK_PRICE',
+        'updateTime': 123456789,
+        // A value the enum does not know must not throw a StateError.
+        'positionSide': 'SOMETHING_NEW',
+      });
+
+      expect(order.positionSide, PositionSide.both);
     });
   });
 
@@ -554,34 +757,53 @@ void main() {
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
 
-    test('getPositionRisk returns list of positions', () async {
+    test('getPositionRisk parses a real /fapi/v2/positionRisk payload',
+        () async {
       when(() => httpClient.send(any())).thenAnswer(
         (_) async => const Result.success(<dynamic>[
           <String, dynamic>{
-            'symbol': 'BTCUSDT',
-            'initialMargin': '0',
-            'maintMargin': '0',
-            'unrealizedProfit': '0',
-            'positionInitialMargin': '0',
-            'openOrderInitialMargin': '0',
+            'entryPrice': '0.00000',
+            'breakEvenPrice': '0.0',
+            'marginType': 'cross',
+            'isAutoAddMargin': 'false',
+            'isolatedMargin': '0.00000000',
             'leverage': '20',
-            'isolated': false,
-            'entryPrice': '0',
-            'markPrice': '50000',
             'liquidationPrice': '0',
+            'markPrice': '50000',
             'maxNotionalValue': '1000000',
-            'positionSide': 'BOTH',
-            'positionAmt': '0',
+            'positionAmt': '0.000',
             'notional': '0',
             'isolatedWallet': '0',
+            'symbol': 'BTCUSDT',
+            'unRealizedProfit': '0.00000000',
+            'positionSide': 'BOTH',
             'updateTime': 123456789,
-            'marginType': 'CROSSED',
-            'isolatedMargin': '0',
           },
         ]),
       );
+
       final result = await account.getPositionRisk();
+
       expect(result.getOrNull()?.first.symbol.value, 'BTCUSDT');
+      expect(result.getOrNull()?.first.marginType, MarginType.cross);
+      expect(result.getOrNull()?.first.initialMargin, isNull);
+    });
+
+    test('getPositionRisk reports a bad payload as a failed Result', () async {
+      when(() => httpClient.send(any())).thenAnswer(
+        // `symbol` missing: the parse error must not escape the Result.
+        (_) async => const Result.success(<dynamic>[
+          <String, dynamic>{'positionAmt': '0'},
+        ]),
+      );
+
+      final result = await account.getPositionRisk();
+
+      expect(result.isFailure, isTrue);
+      expect(
+        result.fold(onSuccess: (_) => null, onFailure: (e) => e),
+        isA<BinanceParseError>(),
+      );
     });
 
     test('changeLeverage returns map', () async {

@@ -20,8 +20,8 @@ final class FuturesOrder {
     required this.side,
     required this.stopPrice,
     required this.workingType,
-    required this.time,
     required this.updateTime,
+    this.time,
     this.avgPrice,
     this.positionSide,
     this.reduceOnly,
@@ -49,15 +49,21 @@ final class FuturesOrder {
         (e) => e.value == json['workingType'],
         orElse: () => WorkingType.contractPrice,
       ),
-      time: DateTime.fromMillisecondsSinceEpoch(json['time'] as int),
+      // Order placement and cancellation responses do not report `time`; only
+      // the query endpoints do. Null means "not reported by this endpoint".
+      time: json['time'] != null
+          ? DateTime.fromMillisecondsSinceEpoch(json['time'] as int)
+          : null,
       updateTime:
           DateTime.fromMillisecondsSinceEpoch(json['updateTime'] as int),
       avgPrice: json['avgPrice'] != null
           ? Decimal.parse(json['avgPrice'] as String)
           : null,
       positionSide: json['positionSide'] != null
-          ? PositionSide.values
-              .firstWhere((e) => e.value == json['positionSide'])
+          ? PositionSide.values.firstWhere(
+              (e) => e.value == json['positionSide'],
+              orElse: () => PositionSide.both,
+            )
           : null,
       reduceOnly: json['reduceOnly'] as bool?,
       closePosition: json['closePosition'] as bool?,
@@ -109,8 +115,9 @@ final class FuturesOrder {
   /// Working type.
   final WorkingType workingType;
 
-  /// Time the order was created.
-  final DateTime time;
+  /// Time the order was created, or `null` when the endpoint does not report
+  /// it (placement and cancellation responses only carry [updateTime]).
+  final DateTime? time;
 
   /// Time the order was last updated.
   final DateTime updateTime;

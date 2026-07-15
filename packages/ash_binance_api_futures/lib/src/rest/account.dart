@@ -52,11 +52,21 @@ class BinanceFuturesAccountRest {
       ),
     );
 
-    return result.map(
-      (data) => (data as List)
-          .map((e) => FuturesPosition.fromJson(e as Map<String, dynamic>))
-          .toList(),
-    );
+    return result.flatMap((data) {
+      try {
+        return Result.success(
+          (data as List)
+              .map((e) => FuturesPosition.fromJson(e as Map<String, dynamic>))
+              .toList(),
+        );
+      } on Object catch (error) {
+        // The Result contract must hold: a payload we cannot read is a failure,
+        // not an exception thrown out of an awaited Future.
+        return Result.failure(
+          BinanceParseError('Failed to parse /fapi/v2/positionRisk: $error'),
+        );
+      }
+    });
   }
 
   /// Change leverage.
@@ -176,11 +186,19 @@ class BinanceFuturesAccountRest {
       ),
     );
 
-    return result.map(
-      (data) => (data as List)
-          .map((e) => Income.fromJson(e as Map<String, dynamic>))
-          .toList(),
-    );
+    return result.flatMap((data) {
+      try {
+        return Result.success(
+          (data as List)
+              .map((e) => Income.fromJson(e as Map<String, dynamic>))
+              .toList(),
+        );
+      } on Object catch (error) {
+        return Result.failure(
+          BinanceParseError('Failed to parse /fapi/v1/income: $error'),
+        );
+      }
+    });
   }
 
   /// Get user trades.
