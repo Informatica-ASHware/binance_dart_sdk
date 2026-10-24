@@ -28,6 +28,17 @@
   is deprecated: since 2026-04-23 unrouted connections only receive `/public`
   data.
 - **feat(models): `Decimal.toDouble()`** for floating-point analytics.
+- **feat(env): `BinanceEnvironment.demo`** for Binance Demo Trading
+  (demo.binance.com): Spot on `demo-api`/`demo-stream`/`demo-ws-api` and
+  USDⓈ-M Futures on `demo-fapi`/`demo-fstream`, with one API key for both.
+  Futures demo and `futuresTestnet` are the same exchange (identical trades on
+  `demo-fstream` and `fstream.binancefuture.com`); `spotTestnet`
+  (testnet.binance.vision) is a different exchange that does not accept demo
+  keys (`-2015`).
+- **fix(env): Spot testnet WebSocket hosts.** `spotStreamBaseUrl` now points
+  to `wss://stream.testnet.binance.vision` and `spotWsApiBaseUrl` to
+  `wss://ws-api.testnet.binance.vision/ws-api/v3`; `testnet.binance.vision`
+  only hosts the REST API.
 - **BREAKING fix(user-data):** `FuturesUserDataFeed` now requires a
   `WebSocketStreamClient` in `WebSocketStreamMode.raw` (throws `ArgumentError`
   otherwise); point it at `futuresPrivateStreamBaseUrl`. A `listenKeyExpired`
