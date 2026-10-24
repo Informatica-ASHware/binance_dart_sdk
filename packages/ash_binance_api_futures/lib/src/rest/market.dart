@@ -1,4 +1,5 @@
 import 'package:ash_binance_api_core/ash_binance_api_core.dart';
+import 'package:ash_binance_api_futures/src/models/kline.dart';
 import 'package:ash_binance_api_futures/src/models/market.dart';
 
 /// REST Market Data API for Binance Futures.
@@ -11,20 +12,14 @@ class BinanceFuturesMarketDataRest {
   /// Test connectivity.
   Future<Result<dynamic, BinanceError>> ping() async {
     return _client.send(
-      const BinanceRequest(
-        method: HttpMethod.get,
-        path: '/fapi/v1/ping',
-      ),
+      const BinanceRequest(method: HttpMethod.get, path: '/fapi/v1/ping'),
     );
   }
 
   /// Check server time.
   Future<Result<int, BinanceError>> time() async {
     final result = await _client.send(
-      const BinanceRequest(
-        method: HttpMethod.get,
-        path: '/fapi/v1/time',
-      ),
+      const BinanceRequest(method: HttpMethod.get, path: '/fapi/v1/time'),
     );
 
     return result.map(
@@ -53,10 +48,7 @@ class BinanceFuturesMarketDataRest {
       BinanceRequest(
         method: HttpMethod.get,
         path: '/fapi/v1/depth',
-        queryParams: {
-          'symbol': symbol.value,
-          'limit': limit.toString(),
-        },
+        queryParams: {'symbol': symbol.value, 'limit': limit.toString()},
       ),
     );
 
@@ -72,10 +64,7 @@ class BinanceFuturesMarketDataRest {
       BinanceRequest(
         method: HttpMethod.get,
         path: '/fapi/v1/trades',
-        queryParams: {
-          'symbol': symbol.value,
-          'limit': limit.toString(),
-        },
+        queryParams: {'symbol': symbol.value, 'limit': limit.toString()},
       ),
     );
 
@@ -169,10 +158,7 @@ class BinanceFuturesMarketDataRest {
     int limit = 500,
     int? fromId,
   }) async {
-    final params = {
-      'symbol': symbol.value,
-      'limit': limit.toString(),
-    };
+    final params = {'symbol': symbol.value, 'limit': limit.toString()};
     if (fromId != null) params['fromId'] = fromId.toString();
 
     final result = await _client.send(
@@ -195,10 +181,7 @@ class BinanceFuturesMarketDataRest {
     int? endTime,
     int limit = 500,
   }) async {
-    final params = {
-      'symbol': symbol.value,
-      'limit': limit.toString(),
-    };
+    final params = {'symbol': symbol.value, 'limit': limit.toString()};
     if (fromId != null) params['fromId'] = fromId.toString();
     if (startTime != null) params['startTime'] = startTime.toString();
     if (endTime != null) params['endTime'] = endTime.toString();
@@ -214,8 +197,10 @@ class BinanceFuturesMarketDataRest {
     return result.map((data) => data as List<dynamic>);
   }
 
-  /// Get klines.
-  Future<Result<List<dynamic>, BinanceError>> klines(
+  /// Get klines, oldest first.
+  ///
+  /// The last candle is usually still forming (`isClosed == false`).
+  Future<Result<List<FuturesKline>, BinanceError>> klines(
     Symbol symbol,
     Interval interval, {
     int? startTime,
@@ -238,7 +223,17 @@ class BinanceFuturesMarketDataRest {
       ),
     );
 
-    return result.map((data) => data as List<dynamic>);
+    return result.map(
+      (data) => (data as List<dynamic>)
+          .map(
+            (row) => FuturesKline.fromRest(
+              row as List<dynamic>,
+              symbol: symbol,
+              interval: interval,
+            ),
+          )
+          .toList(),
+    );
   }
 
   /// Get continuous contract klines.

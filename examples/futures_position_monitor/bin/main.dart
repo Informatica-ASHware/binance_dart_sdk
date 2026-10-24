@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:ash_binance_api_core/ash_binance_api_core.dart';
+import 'package:ash_binance_api_futures/ash_binance_api_futures.dart';
 
 void main(List<String> args) async {
   if (args.length < 2) {
@@ -23,20 +24,14 @@ void main(List<String> args) async {
     signer: Ed25519RequestSigner(credentials),
   );
 
-  final streamClient = WebSocketStreamClient(
-    baseUrl: Uri.parse(BinanceEnvironment.mainnet.futuresStreamBaseUrl),
-    provider: const DefaultBinanceWebSocketProvider(),
+  // Market data lives on /public and /market; user data on /private.
+  final marketStreams = BinanceFuturesStreamClient.forEnvironment(
+    BinanceEnvironment.mainnet,
   );
 
-  final feed = UserDataFeed.create(
-    venue: BinanceVenue.usdMFutures,
+  final feed = createFuturesUserDataFeed(
+    environment: BinanceEnvironment.mainnet,
     httpClient: httpClient,
-    apiClient: WebSocketApiClient(
-      baseUrl: Uri.parse(BinanceEnvironment.mainnet.spotWsApiBaseUrl),
-      provider: const DefaultBinanceWebSocketProvider(),
-    ),
-    streamClient: streamClient,
-    credentials: credentials,
   );
 
   print('Connecting to Futures User Data Stream...');
@@ -58,7 +53,7 @@ void main(List<String> args) async {
   final topSymbols = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT'];
   for (final s in topSymbols) {
     final symbol = Symbol(s);
-    streamClient.subscribe('${s.toLowerCase()}@markPrice').listen((event) {
+    marketStreams.markPrice(symbol).listen((event) {
       final data = event as Map<String, dynamic>;
       markPrices[symbol] = Decimal.parse(data['p'] as String);
     });
@@ -74,7 +69,8 @@ void main(List<String> args) async {
     print('\x1B[2J\x1B[H'); // Clear console
     print('--- Futures Position Monitor ---');
     print(
-        '${'Symbol'.padRight(12)} | ${'PnL'.padLeft(10)} | ${'Mark Price'.padLeft(12)} | ${'Margin %'.padLeft(10)}');
+      '${'Symbol'.padRight(12)} | ${'PnL'.padLeft(10)} | ${'Mark Price'.padLeft(12)} | ${'Margin %'.padLeft(10)}',
+    );
     print('-' * 55);
 
     for (final pos in positions.values) {
@@ -82,8 +78,9 @@ void main(List<String> args) async {
 
       final symbol = pos.symbol.value.padRight(12);
       final pnl = pos.unrealizedProfit.toString().padLeft(10);
-      final markPrice =
-          (markPrices[pos.symbol] ?? pos.entryPrice).toString().padLeft(12);
+      final markPrice = (markPrices[pos.symbol] ?? pos.entryPrice)
+          .toString()
+          .padLeft(12);
 
       // Calculate Margin Ratio (Simulated if not in event)
       // Usually: Maintenance Margin / Margin Balance
@@ -97,14 +94,15 @@ void main(List<String> args) async {
       }
 
       print(
-          '$color$symbol | $pnl | $markPrice | ${(marginRatio * 100).toStringAsFixed(2)}%\x1B[0m');
+        '$color$symbol | $pnl | $markPrice | ${(marginRatio * 100).toStringAsFixed(2)}%\x1B[0m',
+      );
     }
   });
 
   ProcessSignal.sigint.watch().listen((signal) async {
     print('\nStopping...');
     await feed.stop();
-    await streamClient.close();
+    await marketStreams.close();
     exit(0);
   });
 }

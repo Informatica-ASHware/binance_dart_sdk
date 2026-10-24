@@ -90,10 +90,7 @@ void main() {
       // reconnect)
       verify(() => apiClient.sendRequest('userDataStream.subscribe')).called(2);
 
-      expect(
-        statuses.any((s) => s is UserDataFeedReconnectedAfterGap),
-        isTrue,
-      );
+      expect(statuses.any((s) => s is UserDataFeedReconnectedAfterGap), isTrue);
     });
 
     test('parses Spot events correctly', () async {
@@ -129,6 +126,7 @@ void main() {
     setUp(() {
       httpClient = MockBinanceHttpClient();
       streamClient = MockWebSocketStreamClient();
+      when(() => streamClient.mode).thenReturn(WebSocketStreamMode.raw);
       feed = FuturesUserDataFeed(
         httpClient: httpClient,
         streamClient: streamClient,
@@ -278,6 +276,17 @@ void main() {
           ),
         ),
       ).called(1);
+    });
+
+    test('rejects a stream client that is not in raw mode', () {
+      final combined = MockWebSocketStreamClient();
+      when(() => combined.mode).thenReturn(WebSocketStreamMode.combined);
+
+      expect(
+        () =>
+            FuturesUserDataFeed(httpClient: httpClient, streamClient: combined),
+        throwsArgumentError,
+      );
     });
   });
 }

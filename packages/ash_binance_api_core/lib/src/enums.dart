@@ -90,31 +90,59 @@ enum BinanceEnvironment {
 
   /// WebSocket base URL for Spot streams.
   String get spotStreamBaseUrl => switch (this) {
-        BinanceEnvironment.mainnet => 'wss://stream.binance.com:9443',
-        BinanceEnvironment.spotTestnet => 'wss://testnet.binance.vision',
-        BinanceEnvironment.futuresTestnet => '',
-      };
+    BinanceEnvironment.mainnet => 'wss://stream.binance.com:9443',
+    BinanceEnvironment.spotTestnet => 'wss://testnet.binance.vision',
+    BinanceEnvironment.futuresTestnet => '',
+  };
 
-  /// WebSocket base URL for Futures streams.
-  String get futuresStreamBaseUrl => switch (this) {
-        BinanceEnvironment.mainnet => 'wss://fstream.binance.com',
-        BinanceEnvironment.spotTestnet => '',
-        BinanceEnvironment.futuresTestnet => 'wss://fstream.binancefuture.com',
-      };
+  /// Unrouted root of the USDⓈ-M Futures WebSocket streams.
+  String get _futuresStreamRoot => switch (this) {
+    BinanceEnvironment.mainnet => 'wss://fstream.binance.com',
+    BinanceEnvironment.spotTestnet => '',
+    BinanceEnvironment.futuresTestnet => 'wss://fstream.binancefuture.com',
+  };
+
+  String _futuresRoute(String path) {
+    final root = _futuresStreamRoot;
+    return root.isEmpty ? '' : '$root$path';
+  }
+
+  /// Unrouted WebSocket root for USDⓈ-M Futures streams.
+  ///
+  /// Since 2026-04-23 Binance only serves `/public` data on unrouted
+  /// connections; `/market` streams (klines, mark price, tickers...) and user
+  /// data stop pushing there.
+  @Deprecated(
+    'Unrouted USDⓈ-M Futures connections only receive /public data since '
+    '2026-04-23. Use futuresPublicStreamBaseUrl, futuresMarketStreamBaseUrl '
+    'or futuresPrivateStreamBaseUrl.',
+  )
+  String get futuresStreamBaseUrl => _futuresStreamRoot;
+
+  /// WebSocket base URL for high-frequency USDⓈ-M Futures public data
+  /// (`bookTicker`, `!bookTicker`, `depth`).
+  String get futuresPublicStreamBaseUrl => _futuresRoute('/public');
+
+  /// WebSocket base URL for regular USDⓈ-M Futures market data (`kline`,
+  /// `aggTrade`, `markPrice`, tickers, liquidations...).
+  String get futuresMarketStreamBaseUrl => _futuresRoute('/market');
+
+  /// WebSocket base URL for USDⓈ-M Futures user data streams
+  /// (`<base>/ws/<listenKey>`).
+  String get futuresPrivateStreamBaseUrl => _futuresRoute('/private');
 
   /// WebSocket base URL for Spot API.
   String get spotWsApiBaseUrl => switch (this) {
-        BinanceEnvironment.mainnet => 'wss://ws-api.binance.com/ws-api/v3',
-        BinanceEnvironment.spotTestnet =>
-          'wss://testnet.binance.vision/ws-api/v3',
-        BinanceEnvironment.futuresTestnet => '',
-      };
+    BinanceEnvironment.mainnet => 'wss://ws-api.binance.com/ws-api/v3',
+    BinanceEnvironment.spotTestnet => 'wss://testnet.binance.vision/ws-api/v3',
+    BinanceEnvironment.futuresTestnet => '',
+  };
 
   /// WebSocket base URL for Futures API.
   String get futuresWsApiBaseUrl => switch (this) {
-        BinanceEnvironment.mainnet => 'wss://ws-fapi.binance.com/ws-fapi/v1',
-        BinanceEnvironment.spotTestnet => '',
-        BinanceEnvironment.futuresTestnet =>
-          'wss://testnet.binancefuture.com/ws-fapi/v1',
-      };
+    BinanceEnvironment.mainnet => 'wss://ws-fapi.binance.com/ws-fapi/v1',
+    BinanceEnvironment.spotTestnet => '',
+    BinanceEnvironment.futuresTestnet =>
+      'wss://testnet.binancefuture.com/ws-fapi/v1',
+  };
 }

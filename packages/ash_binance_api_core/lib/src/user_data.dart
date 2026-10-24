@@ -448,9 +448,9 @@ class SpotUserDataFeed extends BaseUserDataFeed {
     required WebSocketApiClient apiClient,
     required BinanceCredentials credentials,
     BinanceVenue venue = BinanceVenue.spot,
-  })  : _apiClient = apiClient,
-        _credentials = credentials,
-        _venue = venue;
+  }) : _apiClient = apiClient,
+       _credentials = credentials,
+       _venue = venue;
 
   final WebSocketApiClient _apiClient;
   final BinanceCredentials _credentials;
@@ -483,8 +483,8 @@ class SpotUserDataFeed extends BaseUserDataFeed {
       BinanceVenue.margin => 'marginUserDataStream.subscribe',
       BinanceVenue.isolatedMargin => 'isolatedMarginUserDataStream.subscribe',
       _ => throw ArgumentError(
-          'Unsupported venue for SpotUserDataFeed: $_venue',
-        ),
+        'Unsupported venue for SpotUserDataFeed: $_venue',
+      ),
     };
 
     final response =
@@ -553,42 +553,42 @@ class SpotUserDataFeed extends BaseUserDataFeed {
 
     return switch (eventType) {
       'outboundAccountPosition' => AccountUpdate(
-          updateTime: DateTime.fromMillisecondsSinceEpoch(data['u'] as int),
-          balances: (data['B'] as List)
-              .map(
-                (b) => AccountBalance(
-                  asset: Asset((b as Map)['a'] as String),
-                  free: Decimal.parse(b['f'] as String),
-                  locked: Decimal.parse(b['l'] as String),
-                ),
-              )
-              .toList(),
-        ),
+        updateTime: DateTime.fromMillisecondsSinceEpoch(data['u'] as int),
+        balances: (data['B'] as List)
+            .map(
+              (b) => AccountBalance(
+                asset: Asset((b as Map)['a'] as String),
+                free: Decimal.parse(b['f'] as String),
+                locked: Decimal.parse(b['l'] as String),
+              ),
+            )
+            .toList(),
+      ),
       'balanceUpdate' => BalanceUpdate(
-          asset: Asset(data['a'] as String),
-          balanceDelta: Decimal.parse(data['d'] as String),
-          clearTime: DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
-        ),
+        asset: Asset(data['a'] as String),
+        balanceDelta: Decimal.parse(data['d'] as String),
+        clearTime: DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
+      ),
       'executionReport' => OrderTradeUpdate(
-          symbol: Symbol(data['s'] as String),
-          orderId: OrderId(data['i'] as int),
-          clientOrderId: ClientOrderId(data['c'] as String),
-          side: data['S'] as String,
-          orderType: data['o'] as String,
-          status: data['X'] as String,
-          price: Decimal.parse(data['p'] as String),
-          quantity: Decimal.parse(data['q'] as String),
-          lastFilledQuantity: Decimal.parse(data['l'] as String),
-          cumulativeFilledQuantity: Decimal.parse(data['z'] as String),
-          lastFilledPrice: Decimal.parse(data['L'] as String),
-          transactionTime:
-              DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
-          tradeId: data['t'] as int?,
-          isMargin: data['X'] == 'MARGIN_BUY' ||
-              data['X'] == 'MARGIN_SELL' ||
-              _venue == BinanceVenue.margin ||
-              _venue == BinanceVenue.isolatedMargin,
-        ),
+        symbol: Symbol(data['s'] as String),
+        orderId: OrderId(data['i'] as int),
+        clientOrderId: ClientOrderId(data['c'] as String),
+        side: data['S'] as String,
+        orderType: data['o'] as String,
+        status: data['X'] as String,
+        price: Decimal.parse(data['p'] as String),
+        quantity: Decimal.parse(data['q'] as String),
+        lastFilledQuantity: Decimal.parse(data['l'] as String),
+        cumulativeFilledQuantity: Decimal.parse(data['z'] as String),
+        lastFilledPrice: Decimal.parse(data['L'] as String),
+        transactionTime: DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
+        tradeId: data['t'] as int?,
+        isMargin:
+            data['X'] == 'MARGIN_BUY' ||
+            data['X'] == 'MARGIN_SELL' ||
+            _venue == BinanceVenue.margin ||
+            _venue == BinanceVenue.isolatedMargin,
+      ),
       'listenKeyExpired' => const ListenKeyExpired(),
       _ => null,
     };
@@ -601,16 +601,34 @@ class SpotUserDataFeed extends BaseUserDataFeed {
 
 /// Implementation of [UserDataFeed] for Futures using the classic listenKey
 /// mechanism.
+///
+/// [streamClient] must use [WebSocketStreamMode.raw], because Binance serves
+/// user data at `<base>/ws/<listenKey>`. For USDⓈ-M Futures the base URL is
+/// [BinanceEnvironment.futuresPrivateStreamBaseUrl]
+/// (`wss://fstream.binance.com/private`); the unrouted root stopped pushing
+/// user data on 2026-04-23.
 class FuturesUserDataFeed extends BaseUserDataFeed {
   /// Creates a [FuturesUserDataFeed].
+  ///
+  /// Throws an [ArgumentError] if [streamClient] is not in
+  /// [WebSocketStreamMode.raw].
   FuturesUserDataFeed({
     required BinanceHttpClient httpClient,
     required WebSocketStreamClient streamClient,
     BinanceVenue venue = BinanceVenue.usdMFutures,
     this.keepAliveInterval = const Duration(minutes: 30),
-  })  : _httpClient = httpClient,
-        _streamClient = streamClient,
-        _venue = venue;
+  }) : _httpClient = httpClient,
+       _streamClient = streamClient,
+       _venue = venue {
+    if (streamClient.mode != WebSocketStreamMode.raw) {
+      throw ArgumentError.value(
+        streamClient.mode,
+        'streamClient.mode',
+        'FuturesUserDataFeed needs a WebSocketStreamClient in '
+            'WebSocketStreamMode.raw (user data lives at <base>/ws/<listenKey>)',
+      );
+    }
+  }
 
   final BinanceHttpClient _httpClient;
   final WebSocketStreamClient _streamClient;
@@ -644,8 +662,8 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
       BinanceVenue.usdMFutures => '/fapi/v1/listenKey',
       BinanceVenue.coinMFutures => '/dapi/v1/listenKey',
       _ => throw ArgumentError(
-          'Unsupported venue for FuturesUserDataFeed: $_venue',
-        ),
+        'Unsupported venue for FuturesUserDataFeed: $_venue',
+      ),
     };
 
     final result = await _httpClient.send(
@@ -690,7 +708,9 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
 
   void _connectToStream() {
     _streamSubscription?.cancel();
-    _streamSubscription = _streamClient.subscribe(_listenKey!).listen(
+    _streamSubscription = _streamClient
+        .subscribe(_listenKey!)
+        .listen(
           _handleStreamData,
           onError: _handleStreamError,
           onDone: _handleStreamDone,
@@ -720,7 +740,11 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
     if (event != null) {
       emitEvent(event);
       if (event is ListenKeyExpired) {
-        _handleListenKeyExpired();
+        unawaited(
+          _handleListenKeyExpired().catchError((Object e) {
+            emitStatus(UserDataFeedStatus.authFailed(e.toString()));
+          }),
+        );
       }
     }
   }
@@ -750,75 +774,76 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
 
     return switch (eventType) {
       'ACCOUNT_UPDATE' => AccountUpdate(
-          updateTime: DateTime.fromMillisecondsSinceEpoch(data['E'] as int),
-          balances: (((data['a'] as Map)['B'] as List?) ?? [])
-              .map(
-                (b) => AccountBalance(
-                  asset: Asset((b as Map)['a'] as String),
-                  free: Decimal.parse(b['wb'] as String),
-                  locked: Decimal.zero,
-                  crossWalletBalance:
-                      b['cw'] != null ? Decimal.parse(b['cw'] as String) : null,
-                ),
-              )
-              .toList(),
-          positions: (((data['a'] as Map)['P'] as List?) ?? [])
-              .map(
-                (p) => AccountPosition(
-                  symbol: Symbol((p as Map)['s'] as String),
-                  amount: Decimal.parse(p['pa'] as String),
-                  entryPrice: Decimal.parse(p['ep'] as String),
-                  unrealizedProfit: Decimal.parse(p['up'] as String),
-                  marginType: p['mt'] as String,
-                  isolatedWallet: Decimal.parse(p['iw'] as String),
-                  positionSide: p['ps'] as String,
-                ),
-              )
-              .toList(),
-        ),
+        updateTime: DateTime.fromMillisecondsSinceEpoch(data['E'] as int),
+        balances: (((data['a'] as Map)['B'] as List?) ?? [])
+            .map(
+              (b) => AccountBalance(
+                asset: Asset((b as Map)['a'] as String),
+                free: Decimal.parse(b['wb'] as String),
+                locked: Decimal.zero,
+                crossWalletBalance: b['cw'] != null
+                    ? Decimal.parse(b['cw'] as String)
+                    : null,
+              ),
+            )
+            .toList(),
+        positions: (((data['a'] as Map)['P'] as List?) ?? [])
+            .map(
+              (p) => AccountPosition(
+                symbol: Symbol((p as Map)['s'] as String),
+                amount: Decimal.parse(p['pa'] as String),
+                entryPrice: Decimal.parse(p['ep'] as String),
+                unrealizedProfit: Decimal.parse(p['up'] as String),
+                marginType: p['mt'] as String,
+                isolatedWallet: Decimal.parse(p['iw'] as String),
+                positionSide: p['ps'] as String,
+              ),
+            )
+            .toList(),
+      ),
       'ORDER_TRADE_UPDATE' => OrderTradeUpdate(
-          symbol: Symbol((data['o'] as Map)['s'] as String),
-          orderId: OrderId((data['o'] as Map)['i'] as int),
-          clientOrderId: ClientOrderId((data['o'] as Map)['c'] as String),
-          side: (data['o'] as Map)['S'] as String,
-          orderType: (data['o'] as Map)['o'] as String,
-          status: (data['o'] as Map)['X'] as String,
-          price: Decimal.parse((data['o'] as Map)['p'] as String),
-          quantity: Decimal.parse((data['o'] as Map)['q'] as String),
-          lastFilledQuantity: Decimal.parse((data['o'] as Map)['l'] as String),
-          cumulativeFilledQuantity: Decimal.parse(
-            (data['o'] as Map)['z'] as String,
-          ),
-          lastFilledPrice: Decimal.parse((data['o'] as Map)['L'] as String),
-          transactionTime:
-              DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
-          tradeId: (data['o'] as Map)['t'] as int?,
-          averagePrice: Decimal.parse((data['o'] as Map)['ap'] as String),
-          realizedProfit: Decimal.parse((data['o'] as Map)['rp'] as String),
-          positionSide: (data['o'] as Map)['ps'] as String,
+        symbol: Symbol((data['o'] as Map)['s'] as String),
+        orderId: OrderId((data['o'] as Map)['i'] as int),
+        clientOrderId: ClientOrderId((data['o'] as Map)['c'] as String),
+        side: (data['o'] as Map)['S'] as String,
+        orderType: (data['o'] as Map)['o'] as String,
+        status: (data['o'] as Map)['X'] as String,
+        price: Decimal.parse((data['o'] as Map)['p'] as String),
+        quantity: Decimal.parse((data['o'] as Map)['q'] as String),
+        lastFilledQuantity: Decimal.parse((data['o'] as Map)['l'] as String),
+        cumulativeFilledQuantity: Decimal.parse(
+          (data['o'] as Map)['z'] as String,
         ),
+        lastFilledPrice: Decimal.parse((data['o'] as Map)['L'] as String),
+        transactionTime: DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
+        tradeId: (data['o'] as Map)['t'] as int?,
+        averagePrice: Decimal.parse((data['o'] as Map)['ap'] as String),
+        realizedProfit: Decimal.parse((data['o'] as Map)['rp'] as String),
+        positionSide: (data['o'] as Map)['ps'] as String,
+      ),
       'listenKeyExpired' => const ListenKeyExpired(),
       'MARGIN_CALL' => MarginCall(
-          positions: (data['p'] as List)
-              .map(
-                (p) => MarginCallPosition(
-                  symbol: Symbol((p as Map)['s'] as String),
-                  positionSide: p['ps'] as String,
-                  markPrice: Decimal.parse(p['mp'] as String),
-                  isolatedWallet: Decimal.parse(p['iw'] as String),
-                ),
-              )
-              .toList(),
-        ),
+        positions: (data['p'] as List)
+            .map(
+              (p) => MarginCallPosition(
+                symbol: Symbol((p as Map)['s'] as String),
+                positionSide: p['ps'] as String,
+                markPrice: Decimal.parse(p['mp'] as String),
+                isolatedWallet: Decimal.parse(p['iw'] as String),
+              ),
+            )
+            .toList(),
+      ),
       'ACCOUNT_CONFIG_UPDATE' => AccountConfigUpdate(
-          eventTime: DateTime.fromMillisecondsSinceEpoch(data['E'] as int),
-          symbol: data['ac'] != null
-              ? Symbol((data['ac'] as Map)['s'] as String)
-              : null,
-          leverage: data['ac'] != null ? (data['ac'] as Map)['l'] as int : null,
-          multiAssetsMargin:
-              data['ai'] != null ? (data['ai'] as Map)['j'] as bool : null,
-        ),
+        eventTime: DateTime.fromMillisecondsSinceEpoch(data['E'] as int),
+        symbol: data['ac'] != null
+            ? Symbol((data['ac'] as Map)['s'] as String)
+            : null,
+        leverage: data['ac'] != null ? (data['ac'] as Map)['l'] as int : null,
+        multiAssetsMargin: data['ai'] != null
+            ? (data['ai'] as Map)['j'] as bool
+            : null,
+      ),
       'CONDITIONAL_ORDER_TRIGGER_REJECT' => const IsolatedPositionUpdate(),
       _ => null,
     };

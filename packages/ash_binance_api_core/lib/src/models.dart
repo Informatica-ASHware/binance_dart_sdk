@@ -292,8 +292,9 @@ final class Decimal implements Comparable<Decimal> {
 
   /// Adds [other] to this [Decimal].
   Decimal operator +(Decimal other) {
-    final maxPrecision =
-        precision > other.precision ? precision : other.precision;
+    final maxPrecision = precision > other.precision
+        ? precision
+        : other.precision;
     final thisUnits = units * BigInt.from(10).pow(maxPrecision - precision);
     final otherUnits =
         other.units * BigInt.from(10).pow(maxPrecision - other.precision);
@@ -302,8 +303,9 @@ final class Decimal implements Comparable<Decimal> {
 
   /// Subtracts [other] from this [Decimal].
   Decimal operator -(Decimal other) {
-    final maxPrecision =
-        precision > other.precision ? precision : other.precision;
+    final maxPrecision = precision > other.precision
+        ? precision
+        : other.precision;
     final thisUnits = units * BigInt.from(10).pow(maxPrecision - precision);
     final otherUnits =
         other.units * BigInt.from(10).pow(maxPrecision - other.precision);
@@ -329,8 +331,9 @@ final class Decimal implements Comparable<Decimal> {
 
   @override
   int compareTo(Decimal other) {
-    final maxPrecision =
-        precision > other.precision ? precision : other.precision;
+    final maxPrecision = precision > other.precision
+        ? precision
+        : other.precision;
     final thisUnits = units * BigInt.from(10).pow(maxPrecision - precision);
     final otherUnits =
         other.units * BigInt.from(10).pow(maxPrecision - other.precision);
@@ -359,6 +362,13 @@ final class Decimal implements Comparable<Decimal> {
 
   @override
   int get hashCode => units.hashCode ^ precision.hashCode;
+
+  /// Converts this value to a [double].
+  ///
+  /// Use it for floating-point analytics (indicators, charts); keep [Decimal]
+  /// for prices and quantities sent back to Binance, since a [double] cannot
+  /// represent most decimal fractions exactly.
+  double toDouble() => double.parse(toString());
 
   @override
   String toString() => _formatRaw(units, precision);

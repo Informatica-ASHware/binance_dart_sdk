@@ -1,3 +1,39 @@
+## Unreleased
+
+- **fix(ws): stop sending JSON `ping` requests.** `WebSocketStreamClient` sent
+  `{"method":"ping"}` every `pingInterval` (3 min). Binance streams only accept
+  `SUBSCRIBE`, `UNSUBSCRIBE`, `LIST_SUBSCRIPTIONS`, `SET_PROPERTY` and
+  `GET_PROPERTY`: the server answered with error code 2 and closed the
+  connection with code 1008, so every stream dropped and reconnected every
+  three minutes. Liveness now relies on protocol ping/pong frames (answered by
+  the platform) plus an inactivity watchdog (`inactivityTimeout`, default
+  `3 × pingInterval` in combined mode, disabled in raw mode). The bogus
+  `{"method":"pong"}` reply was removed as well.
+- **fix(ws): keep the routed path of the base URL.** The combined URL replaced
+  the path with `/stream`, so `wss://fstream.binance.com/market` became the
+  unrouted `wss://fstream.binance.com/stream`. It now appends: `/market/stream`.
+- **feat(ws): live `SUBSCRIBE`/`UNSUBSCRIBE`.** Adding or removing a stream on
+  an open combined connection no longer reconnects (which left a data gap for
+  every stream on it). Changes are batched into one request per
+  `requestInterval` (500 ms) to stay under Binance's per-connection message
+  limits, a rejected `SUBSCRIBE` surfaces as a `StateError` on that stream,
+  and reconnections carry every active stream in the URL.
+- **feat(ws): `WebSocketStreamMode.raw`** for single streams at
+  `<base>/ws/<stream>` with unwrapped frames, the documented way to read a
+  USDⓈ-M Futures user data stream. The stream name (listenKey) is redacted
+  from logs and telemetry.
+- **feat(env): routed USDⓈ-M Futures stream URLs.** `BinanceEnvironment` adds
+  `futuresPublicStreamBaseUrl`, `futuresMarketStreamBaseUrl` and
+  `futuresPrivateStreamBaseUrl` (mainnet and testnet). `futuresStreamBaseUrl`
+  is deprecated: since 2026-04-23 unrouted connections only receive `/public`
+  data.
+- **feat(models): `Decimal.toDouble()`** for floating-point analytics.
+- **BREAKING fix(user-data):** `FuturesUserDataFeed` now requires a
+  `WebSocketStreamClient` in `WebSocketStreamMode.raw` (throws `ArgumentError`
+  otherwise); point it at `futuresPrivateStreamBaseUrl`. A `listenKeyExpired`
+  renewal failure is reported as `authFailed` instead of being an unhandled
+  future error.
+
 ## 0.1.2+1
 
 - **fix(http): sign `USER_DATA` endpoints.** `DefaultBinanceHttpClient` now appends
