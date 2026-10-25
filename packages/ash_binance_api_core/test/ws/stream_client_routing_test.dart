@@ -422,6 +422,33 @@ void main() {
     });
   });
 
+  test('connectionStates follows the socket through a drop', () async {
+    final c = client('wss://fstream.binance.com/market');
+    final states = <WebSocketConnectionState>[];
+    final stateSub = c.connectionStates.listen(states.add);
+    final sub = c.subscribe('btcusdt@kline_1m').listen((_) {});
+    await waitFor(() => provider.channels.isNotEmpty);
+    expect(c.connectionState, WebSocketConnectionState.connected);
+
+    provider.last.serverCloses();
+    await waitFor(() => provider.urls.length == 2);
+    await waitFor(
+      () => c.connectionState == WebSocketConnectionState.connected,
+    );
+
+    expect(states, [
+      WebSocketConnectionState.connecting,
+      WebSocketConnectionState.connected,
+      WebSocketConnectionState.disconnected,
+      WebSocketConnectionState.connecting,
+      WebSocketConnectionState.connected,
+    ]);
+
+    await sub.cancel();
+    await c.close();
+    await stateSub.cancel();
+  });
+
   test('Decimal.toDouble converts exactly representable values', () {
     expect(Decimal.parse('67543.10').toDouble(), 67543.1);
     expect(Decimal.parse('-0.5').toDouble(), -0.5);

@@ -127,6 +127,9 @@ void main() {
       httpClient = MockBinanceHttpClient();
       streamClient = MockWebSocketStreamClient();
       when(() => streamClient.mode).thenReturn(WebSocketStreamMode.raw);
+      when(
+        () => streamClient.connectionStates,
+      ).thenAnswer((_) => const Stream.empty());
       feed = FuturesUserDataFeed(
         httpClient: httpClient,
         streamClient: streamClient,

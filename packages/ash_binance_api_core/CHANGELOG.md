@@ -39,6 +39,23 @@
   to `wss://stream.testnet.binance.vision` and `spotWsApiBaseUrl` to
   `wss://ws-api.testnet.binance.vision/ws-api/v3`; `testnet.binance.vision`
   only hosts the REST API.
+- **feat(ws): `WebSocketStreamClient.connectionStates`** (`disconnected`,
+  `connecting`, `connected`). Data streams stay open across reconnections, so
+  this is the only signal that frames may have been missed.
+- **fix(user-data): real connection status for `FuturesUserDataFeed`.** The
+  first `start()` reported `reconnecting`, and `connected` was emitted when
+  the subscription was requested rather than when the socket opened. Socket
+  drops never reached the feed (the stream client reconnected silently), so
+  `reconnecting` and `reconnectedAfterGap` were never emitted on a real drop.
+  The feed now follows `connectionStates`: new `UserDataFeedStatus.connecting`
+  on the first start, `connected` after the handshake, `reconnecting` on a
+  drop and `reconnectedAfterGap` (reconcile via REST) when it recovers.
+- **fix(user-data): no more silently dropped Futures events.** Unmodelled
+  event types (for example `TRADE_LITE`, `CONDITIONAL_ORDER_TRIGGER_REJECT`)
+  and known events whose payload fails to parse are delivered as
+  `RawUserDataEvent` with the original payload; before, they were discarded
+  or crashed the listener. `AccountUpdate` adds `reason` (`a.m`) and
+  `transactionTime` (`T`).
 - **BREAKING fix(user-data):** `FuturesUserDataFeed` now requires a
   `WebSocketStreamClient` in `WebSocketStreamMode.raw` (throws `ArgumentError`
   otherwise); point it at `futuresPrivateStreamBaseUrl`. A `listenKeyExpired`

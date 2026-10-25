@@ -14,7 +14,11 @@ sealed class UserDataFeedStatus {
   /// Base constructor for [UserDataFeedStatus].
   const UserDataFeedStatus();
 
-  /// Connected to the stream and receiving events.
+  /// First connection in progress (obtaining credentials, opening the
+  /// socket).
+  const factory UserDataFeedStatus.connecting() = UserDataFeedConnecting;
+
+  /// The socket is open: events will be delivered as they happen.
   const factory UserDataFeedStatus.connected() = UserDataFeedConnected;
 
   /// Connection lost, attempting to reconnect.
@@ -32,6 +36,12 @@ sealed class UserDataFeedStatus {
   /// Signals that the consumer should perform a snapshot reconciliation.
   const factory UserDataFeedStatus.reconnectedAfterGap(Duration gap) =
       UserDataFeedReconnectedAfterGap;
+}
+
+/// Feed is opening its first connection.
+final class UserDataFeedConnecting extends UserDataFeedStatus {
+  /// Creates a [UserDataFeedConnecting] status.
+  const UserDataFeedConnecting();
 }
 
 /// Feed is connected and active.
@@ -84,10 +94,19 @@ final class AccountUpdate extends UserDataEvent {
     required this.updateTime,
     required this.balances,
     this.positions = const [],
+    this.reason,
+    this.transactionTime,
   });
 
   /// The time the update occurred.
   final DateTime updateTime;
+
+  /// Why Binance sent the update (Futures `a.m`): `ORDER`, `FUNDING_FEE`,
+  /// `DEPOSIT`, `WITHDRAW`, `ADMIN_DEPOSIT`, `MARGIN_TRANSFER`...
+  final String? reason;
+
+  /// Transaction time (Futures `T`).
+  final DateTime? transactionTime;
 
   /// The updated balances.
   final List<AccountBalance> balances;
@@ -242,6 +261,30 @@ final class LeverageUpdate extends UserDataEvent {
 
   /// The new leverage value.
   final int leverage;
+}
+
+/// An event the Futures feed delivers untyped instead of dropping it: an
+/// event type it does not model yet, or a known type whose payload failed to
+/// parse.
+///
+/// Dropping user data silently is unsafe for a trading client, so every
+/// frame reaches the consumer.
+final class RawUserDataEvent extends UserDataEvent {
+  /// Creates a [RawUserDataEvent].
+  const RawUserDataEvent({
+    required this.type,
+    required this.payload,
+    this.parseError,
+  });
+
+  /// Binance event type (the `e` field).
+  final String type;
+
+  /// The original payload.
+  final Map<String, dynamic> payload;
+
+  /// The parsing error, when [type] is a known event that failed to parse.
+  final Object? parseError;
 }
 
 /// Event triggered when isolated position status changes.
@@ -647,9 +690,14 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
     if (_listenKey != null) return;
 
     try {
-      emitStatus(const UserDataFeedStatus.reconnecting());
+      emitStatus(
+        _connectionSubscription == null
+            ? const UserDataFeedStatus.connecting()
+            : const UserDataFeedStatus.reconnecting(),
+      );
       _listenKey = await _obtainListenKey();
       _startKeepAlive();
+      _watchConnection();
       _connectToStream();
     } catch (e) {
       emitStatus(UserDataFeedStatus.authFailed(e.toString()));
@@ -706,8 +754,42 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
     });
   }
 
+  StreamSubscription<WebSocketConnectionState>? _connectionSubscription;
+  bool _wasConnected = false;
+
+  /// Reports the real socket state: `connected` once the handshake completes,
+  /// `reconnecting` when it drops, and `reconnectedAfterGap` when it comes
+  /// back, so the consumer knows to reconcile orders and positions via REST.
+  void _watchConnection() {
+    _connectionSubscription ??= _streamClient.connectionStates.listen((state) {
+      switch (state) {
+        case WebSocketConnectionState.connected:
+          emitStatus(const UserDataFeedStatus.connected());
+          final droppedAt = _lastDisconnectTime;
+          if (droppedAt != null) {
+            emitStatus(
+              UserDataFeedStatus.reconnectedAfterGap(
+                DateTime.now().difference(droppedAt),
+              ),
+            );
+            _lastDisconnectTime = null;
+          }
+          _wasConnected = true;
+        case WebSocketConnectionState.disconnected:
+          if (_wasConnected && _listenKey != null) {
+            _lastDisconnectTime ??= DateTime.now();
+            emitStatus(const UserDataFeedStatus.reconnecting());
+          }
+          _wasConnected = false;
+        case WebSocketConnectionState.connecting:
+          break;
+      }
+    });
+  }
+
   void _connectToStream() {
-    _streamSubscription?.cancel();
+    unawaited(_streamSubscription?.cancel());
+    // `connected` is reported by _watchConnection when the socket opens.
     _streamSubscription = _streamClient
         .subscribe(_listenKey!)
         .listen(
@@ -715,13 +797,6 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
           onError: _handleStreamError,
           onDone: _handleStreamDone,
         );
-    emitStatus(const UserDataFeedStatus.connected());
-
-    if (_lastDisconnectTime != null) {
-      final gap = DateTime.now().difference(_lastDisconnectTime!);
-      emitStatus(UserDataFeedStatus.reconnectedAfterGap(gap));
-      _lastDisconnectTime = null;
-    }
   }
 
   void _handleStreamData(dynamic data) {
@@ -736,16 +811,20 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
     final eventType = map['e'] as String?;
     if (eventType == null) return;
 
-    final event = _parseEvent(map);
-    if (event != null) {
-      emitEvent(event);
-      if (event is ListenKeyExpired) {
-        unawaited(
-          _handleListenKeyExpired().catchError((Object e) {
-            emitStatus(UserDataFeedStatus.authFailed(e.toString()));
-          }),
-        );
-      }
+    UserDataEvent event;
+    try {
+      event =
+          _parseEvent(map) ?? RawUserDataEvent(type: eventType, payload: map);
+    } on Object catch (e) {
+      event = RawUserDataEvent(type: eventType, payload: map, parseError: e);
+    }
+    emitEvent(event);
+    if (event is ListenKeyExpired) {
+      unawaited(
+        _handleListenKeyExpired().catchError((Object e) {
+          emitStatus(UserDataFeedStatus.authFailed(e.toString()));
+        }),
+      );
     }
   }
 
@@ -775,6 +854,10 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
     return switch (eventType) {
       'ACCOUNT_UPDATE' => AccountUpdate(
         updateTime: DateTime.fromMillisecondsSinceEpoch(data['E'] as int),
+        reason: (data['a'] as Map)['m'] as String?,
+        transactionTime: data['T'] is int
+            ? DateTime.fromMillisecondsSinceEpoch(data['T'] as int)
+            : null,
         balances: (((data['a'] as Map)['B'] as List?) ?? [])
             .map(
               (b) => AccountBalance(
@@ -844,7 +927,6 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
             ? (data['ai'] as Map)['j'] as bool
             : null,
       ),
-      'CONDITIONAL_ORDER_TRIGGER_REJECT' => const IsolatedPositionUpdate(),
       _ => null,
     };
   }
@@ -881,6 +963,9 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
     }
 
     await _streamSubscription?.cancel();
+    await _connectionSubscription?.cancel();
+    _connectionSubscription = null;
+    _wasConnected = false;
     await super.stop();
   }
 }

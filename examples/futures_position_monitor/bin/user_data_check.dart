@@ -96,10 +96,12 @@ Future<void> main(List<String> args) async {
         :final status,
       ) =>
         '${symbol.value} $side $orderType $status',
-      AccountUpdate(:final balances, :final positions) =>
-        '${balances.length} balances, ${positions.length} positions',
+      AccountUpdate(:final reason, :final balances, :final positions) =>
+        '$reason: ${balances.length} balances, ${positions.length} positions',
       AccountConfigUpdate(:final symbol, :final leverage) =>
         '${symbol?.value} leverage $leverage',
+      RawUserDataEvent(:final type, :final parseError) =>
+        '$type${parseError == null ? ' (not modelled)' : ' (parse error: $parseError)'}',
       _ => '',
     };
     print('${_now()} event: ${event.runtimeType} $detail');

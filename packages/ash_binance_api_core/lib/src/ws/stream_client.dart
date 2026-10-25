@@ -23,6 +23,18 @@ enum WebSocketStreamMode {
   raw,
 }
 
+/// Transport state of a [WebSocketStreamClient] connection.
+enum WebSocketConnectionState {
+  /// No open socket (initial state, after a drop, or after [close]).
+  disconnected,
+
+  /// Opening the socket and waiting for the WebSocket handshake.
+  connecting,
+
+  /// Handshake completed; frames can flow.
+  connected,
+}
+
 /// Client for Binance WebSocket Streams (unidirectional data feeds).
 ///
 /// The base URL may include a routed path. Since 2026-04-23 USDⓈ-M Futures
@@ -108,6 +120,26 @@ class WebSocketStreamClient {
 
   int _reconnectAttempts = 0;
   bool _isClosing = false;
+
+  final _stateController =
+      StreamController<WebSocketConnectionState>.broadcast();
+  WebSocketConnectionState _state = WebSocketConnectionState.disconnected;
+
+  /// Current transport state.
+  WebSocketConnectionState get connectionState => _state;
+
+  /// Emits every transport state change: drops and reconnections included.
+  ///
+  /// Data streams returned by [subscribe] stay open across reconnections, so
+  /// this is the only way to learn that frames may have been missed.
+  Stream<WebSocketConnectionState> get connectionStates =>
+      _stateController.stream;
+
+  void _setState(WebSocketConnectionState state) {
+    if (_state == state) return;
+    _state = state;
+    if (!_stateController.isClosed) _stateController.add(state);
+  }
 
   Future<void>? _syncTask;
   Future<void> _synchronized(Future<void> Function() action) async {
@@ -230,6 +262,7 @@ class WebSocketStreamClient {
     try {
       final url = _buildUrl();
       _logger.info('Connecting to WebSocket Stream: ${_redact(url)}');
+      _setState(WebSocketConnectionState.connecting);
       final channel = await _provider.connect(url);
 
       if (_channel != null || _isClosing) {
@@ -251,6 +284,7 @@ class WebSocketStreamClient {
         onError: _onError,
         onDone: _onDone,
       );
+      _setState(WebSocketConnectionState.connected);
     } on Exception catch (e, st) {
       _logger.error(
         'Failed to connect to WebSocket Stream',
@@ -402,6 +436,7 @@ class WebSocketStreamClient {
     unawaited(_channelSubscription?.cancel());
     _channelSubscription = null;
     _channel = null;
+    _setState(WebSocketConnectionState.disconnected);
 
     if (_activeStreams.isEmpty) return;
 
@@ -450,6 +485,7 @@ class WebSocketStreamClient {
     _channelSubscription = null;
     await _channel?.close();
     _channel = null;
+    _setState(WebSocketConnectionState.disconnected);
   }
 
   /// Closes the client and all active streams.
@@ -461,6 +497,7 @@ class WebSocketStreamClient {
     _controllers.clear();
     _activeStreams.clear();
     await _disconnect();
+    await _stateController.close();
   }
 }
 
