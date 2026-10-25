@@ -108,17 +108,14 @@ void main() {
       httpClient = MockBinanceHttpClient();
       marketData = BinanceFuturesMarketDataRest(httpClient);
       registerFallbackValue(
-        const BinanceRequest(
-          method: HttpMethod.get,
-          path: '',
-        ),
+        const BinanceRequest(method: HttpMethod.get, path: ''),
       );
     });
 
     test('ping returns success', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<String, dynamic>{}),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<String, dynamic>{}));
       final result = await marketData.ping();
       expect(result.isSuccess, isTrue);
     });
@@ -153,42 +150,77 @@ void main() {
     });
 
     test('trades returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.trades(const Symbol('BTCUSDT'));
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
 
     test('historicalTrades returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.historicalTrades(const Symbol('BTCUSDT'));
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
 
     test('aggTrades returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.aggTrades(const Symbol('BTCUSDT'));
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
 
     test('klines returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
+      final result = await marketData.klines(
+        const Symbol('BTCUSDT'),
+        Interval.h1,
       );
-      final result =
-          await marketData.klines(const Symbol('BTCUSDT'), Interval.h1);
-      expect(result.getOrNull(), isA<List<dynamic>>());
+      expect(result.getOrNull(), isA<List<FuturesKline>>());
+    });
+
+    test('klines parses REST rows into FuturesKline', () async {
+      when(() => httpClient.send(any())).thenAnswer(
+        (_) async => const Result.success(<dynamic>[
+          [
+            1499040000000,
+            '0.01634790',
+            '0.80000000',
+            '0.01575800',
+            '0.01577100',
+            '148976.11427815',
+            1499644799999,
+            '2434.19055334',
+            308,
+            '1756.87402397',
+            '28.46694368',
+            '17928899.62484339',
+          ],
+        ]),
+      );
+      final result = await marketData.klines(
+        const Symbol('BTCUSDT'),
+        Interval.w1,
+      );
+      final kline = result.getOrNull()!.single;
+
+      expect(kline.symbol, const Symbol('BTCUSDT'));
+      expect(kline.interval, Interval.w1);
+      expect(kline.openTime, DateTime.utc(2017, 7, 3));
+      expect(kline.high, Decimal.parse('0.8'));
+      expect(kline.numberOfTrades, 308);
+      expect(kline.isClosed, isTrue);
     });
 
     test('continuousKlines returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.continuousKlines(
         const Symbol('BTCUSDT'),
         'PERPETUAL',
@@ -208,11 +240,12 @@ void main() {
             'lastFundingRate': '0.0001',
             'nextFundingTime': 123456789,
             'time': 123456789,
-          }
+          },
         ]),
       );
-      final result =
-          await marketData.markPrice(symbol: const Symbol('BTCUSDT'));
+      final result = await marketData.markPrice(
+        symbol: const Symbol('BTCUSDT'),
+      );
       final list = result.getOrNull();
       expect(list, hasLength(1));
       expect(list?.first.markPrice.toString(), '50000');
@@ -225,11 +258,12 @@ void main() {
             'symbol': 'BTCUSDT',
             'fundingRate': '0.0001',
             'fundingTime': 123456789,
-          }
+          },
         ]),
       );
-      final result =
-          await marketData.fundingRate(symbol: const Symbol('BTCUSDT'));
+      final result = await marketData.fundingRate(
+        symbol: const Symbol('BTCUSDT'),
+      );
       expect(result.getOrNull(), hasLength(1));
     });
 
@@ -238,8 +272,9 @@ void main() {
         (_) async =>
             const Result.success(<String, dynamic>{'priceChange': '100'}),
       );
-      final result =
-          await marketData.ticker24hr(symbol: const Symbol('BTCUSDT'));
+      final result = await marketData.ticker24hr(
+        symbol: const Symbol('BTCUSDT'),
+      );
       expect(result.isSuccess, isTrue);
     });
 
@@ -247,8 +282,9 @@ void main() {
       when(() => httpClient.send(any())).thenAnswer(
         (_) async => const Result.success(<String, dynamic>{'price': '50000'}),
       );
-      final result =
-          await marketData.tickerPrice(symbol: const Symbol('BTCUSDT'));
+      final result = await marketData.tickerPrice(
+        symbol: const Symbol('BTCUSDT'),
+      );
       expect(result.isSuccess, isTrue);
     });
 
@@ -257,8 +293,9 @@ void main() {
         (_) async =>
             const Result.success(<String, dynamic>{'bidPrice': '49999'}),
       );
-      final result =
-          await marketData.tickerBookTicker(symbol: const Symbol('BTCUSDT'));
+      final result = await marketData.tickerBookTicker(
+        symbol: const Symbol('BTCUSDT'),
+      );
       expect(result.isSuccess, isTrue);
     });
 
@@ -272,9 +309,9 @@ void main() {
     });
 
     test('openInterestHist returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.openInterestHist(
         const Symbol('BTCUSDT'),
         '5m',
@@ -283,9 +320,9 @@ void main() {
     });
 
     test('indexPriceKlines returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.indexPriceKlines(
         const Symbol('BTCUSDT'),
         Interval.m1,
@@ -294,9 +331,9 @@ void main() {
     });
 
     test('markPriceKlines returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.markPriceKlines(
         const Symbol('BTCUSDT'),
         Interval.m1,
@@ -305,9 +342,9 @@ void main() {
     });
 
     test('globalLongShortAccountRatio returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.globalLongShortAccountRatio(
         const Symbol('BTCUSDT'),
         '5m',
@@ -316,9 +353,9 @@ void main() {
     });
 
     test('takerlongshortRatio returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.takerlongshortRatio(
         const Symbol('BTCUSDT'),
         '5m',
@@ -327,17 +364,17 @@ void main() {
     });
 
     test('indexInfo returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.indexInfo();
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
 
     test('topLongShortAccountRatio returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.topLongShortAccountRatio(
         const Symbol('BTCUSDT'),
         '5m',
@@ -346,9 +383,9 @@ void main() {
     });
 
     test('topLongShortPositionRatio returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.topLongShortPositionRatio(
         const Symbol('BTCUSDT'),
         '5m',
@@ -357,9 +394,9 @@ void main() {
     });
 
     test('basis returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await marketData.basis(
         const Symbol('BTCUSDT'),
         Interval.m1,
@@ -417,9 +454,9 @@ void main() {
     });
 
     test('batchOrders returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await trade.batchOrders(<Map<String, dynamic>>[]);
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
@@ -444,8 +481,10 @@ void main() {
           'updateTime': 123456789,
         }),
       );
-      final result =
-          await trade.cancelOrder(const Symbol('BTCUSDT'), orderId: 1);
+      final result = await trade.cancelOrder(
+        const Symbol('BTCUSDT'),
+        orderId: 1,
+      );
       expect(result.getOrNull()?.status, 'CANCELED');
     });
 
@@ -482,25 +521,25 @@ void main() {
     });
 
     test('getOpenOrders returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await trade.getOpenOrders();
       expect(result.getOrNull(), isA<List<FuturesOrder>>());
     });
 
     test('getAllOrders returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await trade.getAllOrders(const Symbol('BTCUSDT'));
       expect(result.getOrNull(), isA<List<FuturesOrder>>());
     });
 
     test('testOrder returns success', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<String, dynamic>{}),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<String, dynamic>{}));
       final result = await trade.testOrder(
         symbol: const Symbol('BTCUSDT'),
         side: 'BUY',
@@ -512,17 +551,17 @@ void main() {
     });
 
     test('getForceOrders returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await trade.getForceOrders();
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
 
     test('getOrderRateLimit returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await trade.getOrderRateLimit();
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
@@ -547,9 +586,9 @@ void main() {
     });
 
     test('getBalances returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await account.getBalances();
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
@@ -626,7 +665,7 @@ void main() {
             'info': 'info',
             'time': 123456789,
             'tranId': 1,
-          }
+          },
         ]),
       );
       final result = await account.getIncomeHistory();
@@ -634,9 +673,9 @@ void main() {
     });
 
     test('getUserTrades returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
-      );
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
       final result = await account.getUserTrades(const Symbol('BTCUSDT'));
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
@@ -661,61 +700,139 @@ void main() {
       when(() => httpClient.send(any())).thenAnswer(
         (_) async => const Result.success(<String, dynamic>{'code': 200}),
       );
-      final result =
-          await account.changeMultiAssetsMode(multiAssetsMargin: true);
+      final result = await account.changeMultiAssetsMode(
+        multiAssetsMargin: true,
+      );
       expect(result.getOrNull()?['code'], 200);
     });
 
     test('getPositionMarginHistory returns list', () async {
-      when(() => httpClient.send(any())).thenAnswer(
-        (_) async => const Result.success(<dynamic>[]),
+      when(
+        () => httpClient.send(any()),
+      ).thenAnswer((_) async => const Result.success(<dynamic>[]));
+      final result = await account.getPositionMarginHistory(
+        const Symbol('BTCUSDT'),
       );
-      final result =
-          await account.getPositionMarginHistory(const Symbol('BTCUSDT'));
       expect(result.getOrNull(), isA<List<dynamic>>());
     });
   });
 
   group('BinanceFuturesStreamClient', () {
+    // Market streams go to `streamClient`; order book streams to
+    // `publicClient`.
     late MockWebSocketStreamClient streamClient;
+    late MockWebSocketStreamClient publicClient;
     late BinanceFuturesStreamClient futuresStream;
 
     setUp(() {
       streamClient = MockWebSocketStreamClient();
-      futuresStream = BinanceFuturesStreamClient(streamClient);
+      publicClient = MockWebSocketStreamClient();
+      futuresStream = BinanceFuturesStreamClient.routed(
+        public: publicClient,
+        market: streamClient,
+      );
+    });
+
+    test('bookTicker and depth go to the /public connection', () {
+      when(
+        () => publicClient.subscribe(any()),
+      ).thenAnswer((_) => const Stream.empty());
+      futuresStream
+        ..bookTicker(const Symbol('BTCUSDT'))
+        ..partialDepth(const Symbol('BTCUSDT'), 5, speed: '100ms')
+        ..diffDepth(const Symbol('BTCUSDT'));
+      verify(() => publicClient.subscribe('btcusdt@bookTicker')).called(1);
+      verify(() => publicClient.subscribe('btcusdt@depth5@100ms')).called(1);
+      verify(() => publicClient.subscribe('btcusdt@depth')).called(1);
+      verifyNever(() => streamClient.subscribe(any()));
+    });
+
+    test('kline emits typed events', () async {
+      when(() => streamClient.subscribe(any())).thenAnswer(
+        (_) => Stream.value(<String, dynamic>{
+          'e': 'kline',
+          'E': 1792865689057,
+          's': 'BTCUSDT',
+          'k': {
+            't': 1792865640000,
+            'T': 1792865699999,
+            's': 'BTCUSDT',
+            'i': '1m',
+            'f': 8201863962,
+            'L': 8201864942,
+            'o': '80315.40',
+            'c': '80318.20',
+            'h': '80330.40',
+            'l': '80315.40',
+            'v': '29.992',
+            'n': 974,
+            'x': false,
+            'q': '2408944.63720',
+            'V': '13.887',
+            'Q': '1115396.59330',
+            'B': '0',
+          },
+        }),
+      );
+
+      final event = await futuresStream
+          .kline(const Symbol('BTCUSDT'), Interval.m1)
+          .first;
+
+      expect(event.symbol, const Symbol('BTCUSDT'));
+      expect(event.kline.interval, Interval.m1);
+      expect(event.kline.close, Decimal.parse('80318.20'));
+      expect(event.kline.close.toDouble(), 80318.2);
+      expect(event.kline.numberOfTrades, 974);
+      expect(event.kline.isClosed, isFalse);
+      expect(event.kline.openTime.isUtc, isTrue);
+      expect(event.kline.firstTradeId, 8201863962);
+    });
+
+    test('close() closes both connections', () async {
+      when(() => streamClient.close()).thenAnswer((_) async {});
+      when(() => publicClient.close()).thenAnswer((_) async {});
+      await futuresStream.close();
+      verify(() => streamClient.close()).called(1);
+      verify(() => publicClient.close()).called(1);
     });
 
     test('aggTrade returns stream', () {
-      when(() => streamClient.subscribe(any()))
-          .thenAnswer((_) => const Stream.empty());
+      when(
+        () => streamClient.subscribe(any()),
+      ).thenAnswer((_) => const Stream.empty());
       futuresStream.aggTrade(const Symbol('BTCUSDT'));
       verify(() => streamClient.subscribe('btcusdt@aggTrade')).called(1);
     });
 
     test('markPrice returns stream', () {
-      when(() => streamClient.subscribe(any()))
-          .thenAnswer((_) => const Stream.empty());
+      when(
+        () => streamClient.subscribe(any()),
+      ).thenAnswer((_) => const Stream.empty());
       futuresStream.markPrice(const Symbol('BTCUSDT'));
       verify(() => streamClient.subscribe('btcusdt@markPrice')).called(1);
     });
 
     test('allMarkPrice returns stream', () {
-      when(() => streamClient.subscribe(any()))
-          .thenAnswer((_) => const Stream.empty());
+      when(
+        () => streamClient.subscribe(any()),
+      ).thenAnswer((_) => const Stream.empty());
       futuresStream.allMarkPrice();
       verify(() => streamClient.subscribe('!markPrice@arr')).called(1);
     });
 
     test('kline returns stream', () {
-      when(() => streamClient.subscribe(any()))
-          .thenAnswer((_) => const Stream.empty());
+      when(
+        () => streamClient.subscribe(any()),
+      ).thenAnswer((_) => const Stream.empty());
       futuresStream.kline(const Symbol('BTCUSDT'), Interval.m1);
       verify(() => streamClient.subscribe('btcusdt@kline_1m')).called(1);
     });
 
     test('continuousKline returns stream', () {
-      when(() => streamClient.subscribe(any()))
-          .thenAnswer((_) => const Stream.empty());
+      when(
+        () => streamClient.subscribe(any()),
+      ).thenAnswer((_) => const Stream.empty());
       futuresStream.continuousKline(
         const Symbol('BTCUSDT'),
         'PERPETUAL',
@@ -727,29 +844,33 @@ void main() {
     });
 
     test('liquidationOrder returns stream', () {
-      when(() => streamClient.subscribe(any()))
-          .thenAnswer((_) => const Stream.empty());
+      when(
+        () => streamClient.subscribe(any()),
+      ).thenAnswer((_) => const Stream.empty());
       futuresStream.liquidationOrder(const Symbol('BTCUSDT'));
       verify(() => streamClient.subscribe('btcusdt@forceOrder')).called(1);
     });
 
     test('allLiquidationOrders returns stream', () {
-      when(() => streamClient.subscribe(any()))
-          .thenAnswer((_) => const Stream.empty());
+      when(
+        () => streamClient.subscribe(any()),
+      ).thenAnswer((_) => const Stream.empty());
       futuresStream.allLiquidationOrders();
       verify(() => streamClient.subscribe('!forceOrder@arr')).called(1);
     });
 
     test('indexPrice returns stream', () {
-      when(() => streamClient.subscribe(any()))
-          .thenAnswer((_) => const Stream.empty());
+      when(
+        () => streamClient.subscribe(any()),
+      ).thenAnswer((_) => const Stream.empty());
       futuresStream.indexPrice(const Symbol('BTCUSDT'));
       verify(() => streamClient.subscribe('btcusdt@indexPrice')).called(1);
     });
 
     test('assetIndex returns stream', () {
-      when(() => streamClient.subscribe(any()))
-          .thenAnswer((_) => const Stream.empty());
+      when(
+        () => streamClient.subscribe(any()),
+      ).thenAnswer((_) => const Stream.empty());
       futuresStream.assetIndex(const Asset('USDT'));
       verify(() => streamClient.subscribe('usdt@assetIndex')).called(1);
     });

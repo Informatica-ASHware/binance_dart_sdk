@@ -48,35 +48,30 @@ class PrintLogger implements BinanceLogger {
     Object? error,
     StackTrace? stackTrace,
   }) =>
-
       /// Printing is allowed in tests for debugging.
       // ignore: avoid_print
       print('$level: $message');
 
   @override
   void info(String message) =>
-
       /// Printing is allowed in tests for debugging.
       // ignore: avoid_print
       print('INFO: $message');
 
   @override
   void error(String message, {Object? error, StackTrace? stackTrace}) =>
-
       /// Printing is allowed in tests for debugging.
       // ignore: avoid_print
       print('ERROR: $message $error');
 
   @override
   void warning(String message) =>
-
       /// Printing is allowed in tests for debugging.
       // ignore: avoid_print
       print('WARNING: $message');
 
   @override
   void debug(String message) =>
-
       /// Printing is allowed in tests for debugging.
       // ignore: avoid_print
       print('DEBUG: $message');
@@ -186,33 +181,33 @@ void main() {
       await subscription.cancel();
     });
 
-    test('multiplexes multiple streams', () async {
+    test('multiplexes multiple streams on one connection', () async {
       final s1 = client.subscribe('btcusdt@aggTrade').listen((_) {});
 
       // Wait for first connection
       for (var i = 0; i < 100; i++) {
-        if (provider.lastUrl != null) break;
+        if (provider.lastChannel != null) break;
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
+      final channel = provider.lastChannel!;
+      final sent = <dynamic>[];
+      final sentSub = channel.sentMessages.listen(sent.add);
 
       final s2 = client.subscribe('ethusdt@aggTrade').listen((_) {});
 
       for (var i = 0; i < 40; i++) {
-        final lastUrl = provider.lastUrl;
-        if (lastUrl != null && lastUrl.queryParameters.containsKey('streams')) {
-          final streams = lastUrl.queryParameters['streams']!;
-          if (streams.contains('btcusdt@aggTrade') &&
-              streams.contains('ethusdt@aggTrade')) {
-            break;
-          }
-        }
+        if (sent.isNotEmpty) break;
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
 
-      final url = provider.lastUrl.toString();
-      expect(url, contains('btcusdt%40aggTrade'));
-      expect(url, contains('ethusdt%40aggTrade'));
+      // The second stream is added with a live SUBSCRIBE, not a reconnection.
+      expect(provider.connectCount, 1);
+      expect(provider.lastUrl.toString(), contains('btcusdt%40aggTrade'));
+      final request = jsonDecode(sent.single as String) as Map<String, dynamic>;
+      expect(request['method'], 'SUBSCRIBE');
+      expect(request['params'], ['ethusdt@aggTrade']);
 
+      await sentSub.cancel();
       await s1.cancel();
       await s2.cancel();
     });

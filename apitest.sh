@@ -1,0 +1,4 @@
+cd examples/futures_position_monitor
+export BINANCE_API_KEY=jiRp0IS3TkzAm518SnjdkdRn52O5duqLABdujU5sOcxaUaquMJ2FSgG9TTp0enop
+export BINANCE_API_SECRET=Q2xq2hWQoyRk6MCQhIJvVhqMAT8ezYoeQcPlWhEkWjLwlzX17E3vghIbRJfHuXe6
+dart run bin/user_data_check.dart --testnet --seconds 120

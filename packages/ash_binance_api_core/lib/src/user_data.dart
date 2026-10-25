@@ -14,7 +14,11 @@ sealed class UserDataFeedStatus {
   /// Base constructor for [UserDataFeedStatus].
   const UserDataFeedStatus();
 
-  /// Connected to the stream and receiving events.
+  /// First connection in progress (obtaining credentials, opening the
+  /// socket).
+  const factory UserDataFeedStatus.connecting() = UserDataFeedConnecting;
+
+  /// The socket is open: events will be delivered as they happen.
   const factory UserDataFeedStatus.connected() = UserDataFeedConnected;
 
   /// Connection lost, attempting to reconnect.
@@ -32,6 +36,12 @@ sealed class UserDataFeedStatus {
   /// Signals that the consumer should perform a snapshot reconciliation.
   const factory UserDataFeedStatus.reconnectedAfterGap(Duration gap) =
       UserDataFeedReconnectedAfterGap;
+}
+
+/// Feed is opening its first connection.
+final class UserDataFeedConnecting extends UserDataFeedStatus {
+  /// Creates a [UserDataFeedConnecting] status.
+  const UserDataFeedConnecting();
 }
 
 /// Feed is connected and active.
@@ -84,10 +94,19 @@ final class AccountUpdate extends UserDataEvent {
     required this.updateTime,
     required this.balances,
     this.positions = const [],
+    this.reason,
+    this.transactionTime,
   });
 
   /// The time the update occurred.
   final DateTime updateTime;
+
+  /// Why Binance sent the update (Futures `a.m`): `ORDER`, `FUNDING_FEE`,
+  /// `DEPOSIT`, `WITHDRAW`, `ADMIN_DEPOSIT`, `MARGIN_TRANSFER`...
+  final String? reason;
+
+  /// Transaction time (Futures `T`).
+  final DateTime? transactionTime;
 
   /// The updated balances.
   final List<AccountBalance> balances;
@@ -242,6 +261,30 @@ final class LeverageUpdate extends UserDataEvent {
 
   /// The new leverage value.
   final int leverage;
+}
+
+/// An event the Futures feed delivers untyped instead of dropping it: an
+/// event type it does not model yet, or a known type whose payload failed to
+/// parse.
+///
+/// Dropping user data silently is unsafe for a trading client, so every
+/// frame reaches the consumer.
+final class RawUserDataEvent extends UserDataEvent {
+  /// Creates a [RawUserDataEvent].
+  const RawUserDataEvent({
+    required this.type,
+    required this.payload,
+    this.parseError,
+  });
+
+  /// Binance event type (the `e` field).
+  final String type;
+
+  /// The original payload.
+  final Map<String, dynamic> payload;
+
+  /// The parsing error, when [type] is a known event that failed to parse.
+  final Object? parseError;
 }
 
 /// Event triggered when isolated position status changes.
@@ -448,9 +491,9 @@ class SpotUserDataFeed extends BaseUserDataFeed {
     required WebSocketApiClient apiClient,
     required BinanceCredentials credentials,
     BinanceVenue venue = BinanceVenue.spot,
-  })  : _apiClient = apiClient,
-        _credentials = credentials,
-        _venue = venue;
+  }) : _apiClient = apiClient,
+       _credentials = credentials,
+       _venue = venue;
 
   final WebSocketApiClient _apiClient;
   final BinanceCredentials _credentials;
@@ -483,8 +526,8 @@ class SpotUserDataFeed extends BaseUserDataFeed {
       BinanceVenue.margin => 'marginUserDataStream.subscribe',
       BinanceVenue.isolatedMargin => 'isolatedMarginUserDataStream.subscribe',
       _ => throw ArgumentError(
-          'Unsupported venue for SpotUserDataFeed: $_venue',
-        ),
+        'Unsupported venue for SpotUserDataFeed: $_venue',
+      ),
     };
 
     final response =
@@ -553,42 +596,42 @@ class SpotUserDataFeed extends BaseUserDataFeed {
 
     return switch (eventType) {
       'outboundAccountPosition' => AccountUpdate(
-          updateTime: DateTime.fromMillisecondsSinceEpoch(data['u'] as int),
-          balances: (data['B'] as List)
-              .map(
-                (b) => AccountBalance(
-                  asset: Asset((b as Map)['a'] as String),
-                  free: Decimal.parse(b['f'] as String),
-                  locked: Decimal.parse(b['l'] as String),
-                ),
-              )
-              .toList(),
-        ),
+        updateTime: DateTime.fromMillisecondsSinceEpoch(data['u'] as int),
+        balances: (data['B'] as List)
+            .map(
+              (b) => AccountBalance(
+                asset: Asset((b as Map)['a'] as String),
+                free: Decimal.parse(b['f'] as String),
+                locked: Decimal.parse(b['l'] as String),
+              ),
+            )
+            .toList(),
+      ),
       'balanceUpdate' => BalanceUpdate(
-          asset: Asset(data['a'] as String),
-          balanceDelta: Decimal.parse(data['d'] as String),
-          clearTime: DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
-        ),
+        asset: Asset(data['a'] as String),
+        balanceDelta: Decimal.parse(data['d'] as String),
+        clearTime: DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
+      ),
       'executionReport' => OrderTradeUpdate(
-          symbol: Symbol(data['s'] as String),
-          orderId: OrderId(data['i'] as int),
-          clientOrderId: ClientOrderId(data['c'] as String),
-          side: data['S'] as String,
-          orderType: data['o'] as String,
-          status: data['X'] as String,
-          price: Decimal.parse(data['p'] as String),
-          quantity: Decimal.parse(data['q'] as String),
-          lastFilledQuantity: Decimal.parse(data['l'] as String),
-          cumulativeFilledQuantity: Decimal.parse(data['z'] as String),
-          lastFilledPrice: Decimal.parse(data['L'] as String),
-          transactionTime:
-              DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
-          tradeId: data['t'] as int?,
-          isMargin: data['X'] == 'MARGIN_BUY' ||
-              data['X'] == 'MARGIN_SELL' ||
-              _venue == BinanceVenue.margin ||
-              _venue == BinanceVenue.isolatedMargin,
-        ),
+        symbol: Symbol(data['s'] as String),
+        orderId: OrderId(data['i'] as int),
+        clientOrderId: ClientOrderId(data['c'] as String),
+        side: data['S'] as String,
+        orderType: data['o'] as String,
+        status: data['X'] as String,
+        price: Decimal.parse(data['p'] as String),
+        quantity: Decimal.parse(data['q'] as String),
+        lastFilledQuantity: Decimal.parse(data['l'] as String),
+        cumulativeFilledQuantity: Decimal.parse(data['z'] as String),
+        lastFilledPrice: Decimal.parse(data['L'] as String),
+        transactionTime: DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
+        tradeId: data['t'] as int?,
+        isMargin:
+            data['X'] == 'MARGIN_BUY' ||
+            data['X'] == 'MARGIN_SELL' ||
+            _venue == BinanceVenue.margin ||
+            _venue == BinanceVenue.isolatedMargin,
+      ),
       'listenKeyExpired' => const ListenKeyExpired(),
       _ => null,
     };
@@ -601,16 +644,34 @@ class SpotUserDataFeed extends BaseUserDataFeed {
 
 /// Implementation of [UserDataFeed] for Futures using the classic listenKey
 /// mechanism.
+///
+/// [streamClient] must use [WebSocketStreamMode.raw], because Binance serves
+/// user data at `<base>/ws/<listenKey>`. For USDⓈ-M Futures the base URL is
+/// [BinanceEnvironment.futuresPrivateStreamBaseUrl]
+/// (`wss://fstream.binance.com/private`); the unrouted root stopped pushing
+/// user data on 2026-04-23.
 class FuturesUserDataFeed extends BaseUserDataFeed {
   /// Creates a [FuturesUserDataFeed].
+  ///
+  /// Throws an [ArgumentError] if [streamClient] is not in
+  /// [WebSocketStreamMode.raw].
   FuturesUserDataFeed({
     required BinanceHttpClient httpClient,
     required WebSocketStreamClient streamClient,
     BinanceVenue venue = BinanceVenue.usdMFutures,
     this.keepAliveInterval = const Duration(minutes: 30),
-  })  : _httpClient = httpClient,
-        _streamClient = streamClient,
-        _venue = venue;
+  }) : _httpClient = httpClient,
+       _streamClient = streamClient,
+       _venue = venue {
+    if (streamClient.mode != WebSocketStreamMode.raw) {
+      throw ArgumentError.value(
+        streamClient.mode,
+        'streamClient.mode',
+        'FuturesUserDataFeed needs a WebSocketStreamClient in '
+            'WebSocketStreamMode.raw (user data lives at <base>/ws/<listenKey>)',
+      );
+    }
+  }
 
   final BinanceHttpClient _httpClient;
   final WebSocketStreamClient _streamClient;
@@ -629,9 +690,14 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
     if (_listenKey != null) return;
 
     try {
-      emitStatus(const UserDataFeedStatus.reconnecting());
+      emitStatus(
+        _connectionSubscription == null
+            ? const UserDataFeedStatus.connecting()
+            : const UserDataFeedStatus.reconnecting(),
+      );
       _listenKey = await _obtainListenKey();
       _startKeepAlive();
+      _watchConnection();
       _connectToStream();
     } catch (e) {
       emitStatus(UserDataFeedStatus.authFailed(e.toString()));
@@ -644,8 +710,8 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
       BinanceVenue.usdMFutures => '/fapi/v1/listenKey',
       BinanceVenue.coinMFutures => '/dapi/v1/listenKey',
       _ => throw ArgumentError(
-          'Unsupported venue for FuturesUserDataFeed: $_venue',
-        ),
+        'Unsupported venue for FuturesUserDataFeed: $_venue',
+      ),
     };
 
     final result = await _httpClient.send(
@@ -688,20 +754,49 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
     });
   }
 
+  StreamSubscription<WebSocketConnectionState>? _connectionSubscription;
+  bool _wasConnected = false;
+
+  /// Reports the real socket state: `connected` once the handshake completes,
+  /// `reconnecting` when it drops, and `reconnectedAfterGap` when it comes
+  /// back, so the consumer knows to reconcile orders and positions via REST.
+  void _watchConnection() {
+    _connectionSubscription ??= _streamClient.connectionStates.listen((state) {
+      switch (state) {
+        case WebSocketConnectionState.connected:
+          emitStatus(const UserDataFeedStatus.connected());
+          final droppedAt = _lastDisconnectTime;
+          if (droppedAt != null) {
+            emitStatus(
+              UserDataFeedStatus.reconnectedAfterGap(
+                DateTime.now().difference(droppedAt),
+              ),
+            );
+            _lastDisconnectTime = null;
+          }
+          _wasConnected = true;
+        case WebSocketConnectionState.disconnected:
+          if (_wasConnected && _listenKey != null) {
+            _lastDisconnectTime ??= DateTime.now();
+            emitStatus(const UserDataFeedStatus.reconnecting());
+          }
+          _wasConnected = false;
+        case WebSocketConnectionState.connecting:
+          break;
+      }
+    });
+  }
+
   void _connectToStream() {
-    _streamSubscription?.cancel();
-    _streamSubscription = _streamClient.subscribe(_listenKey!).listen(
+    unawaited(_streamSubscription?.cancel());
+    // `connected` is reported by _watchConnection when the socket opens.
+    _streamSubscription = _streamClient
+        .subscribe(_listenKey!)
+        .listen(
           _handleStreamData,
           onError: _handleStreamError,
           onDone: _handleStreamDone,
         );
-    emitStatus(const UserDataFeedStatus.connected());
-
-    if (_lastDisconnectTime != null) {
-      final gap = DateTime.now().difference(_lastDisconnectTime!);
-      emitStatus(UserDataFeedStatus.reconnectedAfterGap(gap));
-      _lastDisconnectTime = null;
-    }
   }
 
   void _handleStreamData(dynamic data) {
@@ -716,12 +811,20 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
     final eventType = map['e'] as String?;
     if (eventType == null) return;
 
-    final event = _parseEvent(map);
-    if (event != null) {
-      emitEvent(event);
-      if (event is ListenKeyExpired) {
-        _handleListenKeyExpired();
-      }
+    UserDataEvent event;
+    try {
+      event =
+          _parseEvent(map) ?? RawUserDataEvent(type: eventType, payload: map);
+    } on Object catch (e) {
+      event = RawUserDataEvent(type: eventType, payload: map, parseError: e);
+    }
+    emitEvent(event);
+    if (event is ListenKeyExpired) {
+      unawaited(
+        _handleListenKeyExpired().catchError((Object e) {
+          emitStatus(UserDataFeedStatus.authFailed(e.toString()));
+        }),
+      );
     }
   }
 
@@ -750,76 +853,80 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
 
     return switch (eventType) {
       'ACCOUNT_UPDATE' => AccountUpdate(
-          updateTime: DateTime.fromMillisecondsSinceEpoch(data['E'] as int),
-          balances: (((data['a'] as Map)['B'] as List?) ?? [])
-              .map(
-                (b) => AccountBalance(
-                  asset: Asset((b as Map)['a'] as String),
-                  free: Decimal.parse(b['wb'] as String),
-                  locked: Decimal.zero,
-                  crossWalletBalance:
-                      b['cw'] != null ? Decimal.parse(b['cw'] as String) : null,
-                ),
-              )
-              .toList(),
-          positions: (((data['a'] as Map)['P'] as List?) ?? [])
-              .map(
-                (p) => AccountPosition(
-                  symbol: Symbol((p as Map)['s'] as String),
-                  amount: Decimal.parse(p['pa'] as String),
-                  entryPrice: Decimal.parse(p['ep'] as String),
-                  unrealizedProfit: Decimal.parse(p['up'] as String),
-                  marginType: p['mt'] as String,
-                  isolatedWallet: Decimal.parse(p['iw'] as String),
-                  positionSide: p['ps'] as String,
-                ),
-              )
-              .toList(),
-        ),
+        updateTime: DateTime.fromMillisecondsSinceEpoch(data['E'] as int),
+        reason: (data['a'] as Map)['m'] as String?,
+        transactionTime: data['T'] is int
+            ? DateTime.fromMillisecondsSinceEpoch(data['T'] as int)
+            : null,
+        balances: (((data['a'] as Map)['B'] as List?) ?? [])
+            .map(
+              (b) => AccountBalance(
+                asset: Asset((b as Map)['a'] as String),
+                free: Decimal.parse(b['wb'] as String),
+                locked: Decimal.zero,
+                crossWalletBalance: b['cw'] != null
+                    ? Decimal.parse(b['cw'] as String)
+                    : null,
+              ),
+            )
+            .toList(),
+        positions: (((data['a'] as Map)['P'] as List?) ?? [])
+            .map(
+              (p) => AccountPosition(
+                symbol: Symbol((p as Map)['s'] as String),
+                amount: Decimal.parse(p['pa'] as String),
+                entryPrice: Decimal.parse(p['ep'] as String),
+                unrealizedProfit: Decimal.parse(p['up'] as String),
+                marginType: p['mt'] as String,
+                isolatedWallet: Decimal.parse(p['iw'] as String),
+                positionSide: p['ps'] as String,
+              ),
+            )
+            .toList(),
+      ),
       'ORDER_TRADE_UPDATE' => OrderTradeUpdate(
-          symbol: Symbol((data['o'] as Map)['s'] as String),
-          orderId: OrderId((data['o'] as Map)['i'] as int),
-          clientOrderId: ClientOrderId((data['o'] as Map)['c'] as String),
-          side: (data['o'] as Map)['S'] as String,
-          orderType: (data['o'] as Map)['o'] as String,
-          status: (data['o'] as Map)['X'] as String,
-          price: Decimal.parse((data['o'] as Map)['p'] as String),
-          quantity: Decimal.parse((data['o'] as Map)['q'] as String),
-          lastFilledQuantity: Decimal.parse((data['o'] as Map)['l'] as String),
-          cumulativeFilledQuantity: Decimal.parse(
-            (data['o'] as Map)['z'] as String,
-          ),
-          lastFilledPrice: Decimal.parse((data['o'] as Map)['L'] as String),
-          transactionTime:
-              DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
-          tradeId: (data['o'] as Map)['t'] as int?,
-          averagePrice: Decimal.parse((data['o'] as Map)['ap'] as String),
-          realizedProfit: Decimal.parse((data['o'] as Map)['rp'] as String),
-          positionSide: (data['o'] as Map)['ps'] as String,
+        symbol: Symbol((data['o'] as Map)['s'] as String),
+        orderId: OrderId((data['o'] as Map)['i'] as int),
+        clientOrderId: ClientOrderId((data['o'] as Map)['c'] as String),
+        side: (data['o'] as Map)['S'] as String,
+        orderType: (data['o'] as Map)['o'] as String,
+        status: (data['o'] as Map)['X'] as String,
+        price: Decimal.parse((data['o'] as Map)['p'] as String),
+        quantity: Decimal.parse((data['o'] as Map)['q'] as String),
+        lastFilledQuantity: Decimal.parse((data['o'] as Map)['l'] as String),
+        cumulativeFilledQuantity: Decimal.parse(
+          (data['o'] as Map)['z'] as String,
         ),
+        lastFilledPrice: Decimal.parse((data['o'] as Map)['L'] as String),
+        transactionTime: DateTime.fromMillisecondsSinceEpoch(data['T'] as int),
+        tradeId: (data['o'] as Map)['t'] as int?,
+        averagePrice: Decimal.parse((data['o'] as Map)['ap'] as String),
+        realizedProfit: Decimal.parse((data['o'] as Map)['rp'] as String),
+        positionSide: (data['o'] as Map)['ps'] as String,
+      ),
       'listenKeyExpired' => const ListenKeyExpired(),
       'MARGIN_CALL' => MarginCall(
-          positions: (data['p'] as List)
-              .map(
-                (p) => MarginCallPosition(
-                  symbol: Symbol((p as Map)['s'] as String),
-                  positionSide: p['ps'] as String,
-                  markPrice: Decimal.parse(p['mp'] as String),
-                  isolatedWallet: Decimal.parse(p['iw'] as String),
-                ),
-              )
-              .toList(),
-        ),
+        positions: (data['p'] as List)
+            .map(
+              (p) => MarginCallPosition(
+                symbol: Symbol((p as Map)['s'] as String),
+                positionSide: p['ps'] as String,
+                markPrice: Decimal.parse(p['mp'] as String),
+                isolatedWallet: Decimal.parse(p['iw'] as String),
+              ),
+            )
+            .toList(),
+      ),
       'ACCOUNT_CONFIG_UPDATE' => AccountConfigUpdate(
-          eventTime: DateTime.fromMillisecondsSinceEpoch(data['E'] as int),
-          symbol: data['ac'] != null
-              ? Symbol((data['ac'] as Map)['s'] as String)
-              : null,
-          leverage: data['ac'] != null ? (data['ac'] as Map)['l'] as int : null,
-          multiAssetsMargin:
-              data['ai'] != null ? (data['ai'] as Map)['j'] as bool : null,
-        ),
-      'CONDITIONAL_ORDER_TRIGGER_REJECT' => const IsolatedPositionUpdate(),
+        eventTime: DateTime.fromMillisecondsSinceEpoch(data['E'] as int),
+        symbol: data['ac'] != null
+            ? Symbol((data['ac'] as Map)['s'] as String)
+            : null,
+        leverage: data['ac'] != null ? (data['ac'] as Map)['l'] as int : null,
+        multiAssetsMargin: data['ai'] != null
+            ? (data['ai'] as Map)['j'] as bool
+            : null,
+      ),
       _ => null,
     };
   }
@@ -856,6 +963,9 @@ class FuturesUserDataFeed extends BaseUserDataFeed {
     }
 
     await _streamSubscription?.cancel();
+    await _connectionSubscription?.cancel();
+    _connectionSubscription = null;
+    _wasConnected = false;
     await super.stop();
   }
 }
